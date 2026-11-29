@@ -1,11 +1,5 @@
 package com.example
 
-import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
-import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -42,7 +36,6 @@ import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -88,49 +81,40 @@ import androidx.navigation.toRoute
 import com.example.data.ai.configureAppCheck
 import com.example.data.update.UpdateCheckState
 import com.example.domain.model.AiHubTab
-import com.example.domain.model.OnboardingStage
 import com.example.domain.model.TransactionRecord
 import com.example.domain.model.TransactionType
 import com.example.domain.util.DateUtils
-import com.example.ui.components.SpendlySymbolBadge
-import com.example.ui.screens.AccountProfileScreen
 import com.example.ui.screens.AddEditTransactionSheet
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.AppUpdateScreen
 import com.example.ui.screens.AutoTrackInboxScreen
 import com.example.ui.screens.BackupPassphraseDialog
-import com.example.ui.screens.BackupRestoreScreen
 import com.example.ui.screens.BudgetsScreen
 import com.example.ui.screens.CalendarScreen
-import com.example.ui.screens.ChangeSixDigitPinDialog
 import com.example.ui.screens.EmiLoansScreen
 import com.example.ui.screens.FinanceHubScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LocalBackupRestoreScreen
 import com.example.ui.screens.LockScreen
 import com.example.ui.screens.MonthlyRecapScreen
 import com.example.ui.screens.PermissionManagerScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SecuritySettingsScreen
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.screens.SpendlyOnboardingHost
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.SubscriptionsBillsScreen
-import com.example.ui.screens.SyncStatusScreen
 import com.example.ui.screens.TransactionsScreen
 import com.example.ui.screens.WalletsScreen
 import com.example.ui.screens.WealthToolsScreen
 import com.example.ui.screens.findFragmentActivity
 import com.example.ui.theme.LocalSpendlyColors
 import com.example.ui.theme.LocalSpendlyStrings
-import com.example.ui.theme.SpendlyBackground
 import com.example.ui.theme.SpendlyTheme
 import com.example.ui.theme.stringsForLanguage
 import com.example.ui.viewmodel.AppUpdateViewModel
 import com.example.ui.viewmodel.SpendlyAiViewModel
-import com.example.ui.viewmodel.SpendlyAuthSyncViewModel
 import com.example.ui.viewmodel.SpendlyMainViewModel
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
+import com.example.ui.viewmodel.SpendlySecurityViewModel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import java.text.SimpleDateFormat
@@ -150,9 +134,7 @@ import java.util.Locale
 @Serializable object SubscriptionsBillsRoute
 @Serializable object WealthToolsRoute
 @Serializable object AutoTrackRoute
-@Serializable object AccountProfileRoute
 @Serializable object PermissionManagerRoute
-@Serializable object SyncStatusRoute
 @Serializable object BackupRestoreRoute
 @Serializable object SecuritySettingsRoute
 @Serializable object AppUpdateRoute
@@ -167,38 +149,21 @@ private data class NavDestinationItem<T : Any>(
 )
 
 class MainActivity : FragmentActivity() {
-    private val oauthCallbackFlow = MutableSharedFlow<Uri>(extraBufferCapacity = 4)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
         enableEdgeToEdge()
-        dispatchOAuthIntent(intent)
         setContent {
             val viewModel: SpendlyMainViewModel = viewModel(factory = SpendlyMainViewModel.Factory)
             val aiViewModel: SpendlyAiViewModel = viewModel(factory = SpendlyAiViewModel.Factory)
-            val authSyncViewModel: SpendlyAuthSyncViewModel = viewModel(factory = SpendlyAuthSyncViewModel.Factory)
+            val securityViewModel: SpendlySecurityViewModel = viewModel(factory = SpendlySecurityViewModel.Factory)
             val appUpdateViewModel: AppUpdateViewModel = viewModel(factory = AppUpdateViewModel.Factory)
             SpendlyRootApp(
                 viewModel = viewModel,
                 aiViewModel = aiViewModel,
-                authSyncViewModel = authSyncViewModel,
-                appUpdateViewModel = appUpdateViewModel,
-                oauthCallbackFlow = oauthCallbackFlow
+                securityViewModel = securityViewModel,
+                appUpdateViewModel = appUpdateViewModel
             )
-        }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        dispatchOAuthIntent(intent)
-    }
-
-    private fun dispatchOAuthIntent(intent: Intent?) {
-        val data = intent?.data ?: return
-        if (data.scheme == "com.aistudio.spendly.kpxmvr" && data.host == "auth-callback") {
-            oauthCallbackFlow.tryEmit(data)
         }
     }
 }
@@ -207,13 +172,12 @@ class MainActivity : FragmentActivity() {
 fun SpendlyRootApp(
     viewModel: SpendlyMainViewModel,
     aiViewModel: SpendlyAiViewModel,
-    authSyncViewModel: SpendlyAuthSyncViewModel,
-    appUpdateViewModel: AppUpdateViewModel,
-    oauthCallbackFlow: SharedFlow<Uri>
+    securityViewModel: SpendlySecurityViewModel,
+    appUpdateViewModel: AppUpdateViewModel
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val aiState by aiViewModel.aiState.collectAsStateWithLifecycle()
-    val authState by authSyncViewModel.uiState.collectAsStateWithLifecycle()
+    val securityState by securityViewModel.uiState.collectAsStateWithLifecycle()
     val updateState by appUpdateViewModel.uiState.collectAsStateWithLifecycle()
     val isOnline by aiViewModel.isOnlineFlow.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -236,46 +200,17 @@ fun SpendlyRootApp(
         }
     }
 
-    // Handle OAuth browser fallback callbacks (PKCE deep link)
-    LaunchedEffect(oauthCallbackFlow) {
-        oauthCallbackFlow.collect { uri ->
-            authSyncViewModel.handleOAuthCallbackUri(uri)
-        }
-    }
-
-    // Auto-Lock on background/foreground honoring configurable AutoLockTimeout
+    // Optional Auto-Lock on background/foreground (active only if user manually enabled PIN Lock & Auto-Lock)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> authSyncViewModel.onAppBackgrounded()
-                Lifecycle.Event.ON_START -> authSyncViewModel.onAppForegrounded()
+                Lifecycle.Event.ON_STOP -> securityViewModel.onAppBackgrounded()
+                Lifecycle.Event.ON_START -> securityViewModel.onAppForegrounded()
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    // Automatic sync trigger whenever network connectivity returns
-    DisposableEffect(context) {
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                authSyncViewModel.onConnectivityRestored()
-            }
-        }
-        val registered = runCatching {
-            val request = NetworkRequest.Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .build()
-            cm?.registerNetworkCallback(request, callback)
-            true
-        }.getOrDefault(false)
-        onDispose {
-            if (registered) {
-                runCatching { cm?.unregisterNetworkCallback(callback) }
-            }
-        }
     }
 
     LaunchedEffect(viewModel) {
@@ -284,8 +219,8 @@ fun SpendlyRootApp(
         }
     }
 
-    LaunchedEffect(authSyncViewModel) {
-        authSyncViewModel.events.collect { message ->
+    LaunchedEffect(securityViewModel) {
+        securityViewModel.events.collect { message ->
             snackbarHostState.showSnackbar(message)
         }
     }
@@ -307,68 +242,15 @@ fun SpendlyRootApp(
                 return@CompositionLocalProvider
             }
 
-            if (authState.isCheckingSession) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(SpendlyBackground),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        SpendlySymbolBadge(containerSize = 72.dp, symbolPadding = 12.dp, cornerRadius = 22.dp)
-                        CircularProgressIndicator(color = LocalSpendlyColors.current.primaryGreen)
-                        Text(
-                            text = "Verifying session & security vault...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                return@CompositionLocalProvider
-            }
-
-            if (authState.onboardingStage != OnboardingStage.COMPLETE) {
-                SpendlyOnboardingHost(
-                    stage = authState.onboardingStage,
-                    notificationAskedBefore = state.settings.notificationPermissionAsked,
-                    isAuthBusy = authState.isAuthBusy,
-                    authError = authState.authError,
-                    onboardingPinError = authState.onboardingPinError,
-                    fingerprintAvailability = authState.fingerprintAvailability,
-                    onWelcomeNext = authSyncViewModel::advanceFromWelcome,
-                    onNotificationAsked = authSyncViewModel::markNotificationPermissionAsked,
-                    onPermissionsNext = authSyncViewModel::advanceFromPermissions,
-                    onContinueWithGoogle = {
-                        context.findFragmentActivity()?.let { act ->
-                            authSyncViewModel.continueWithGoogle(act, isPinRecovery = false)
-                        }
-                    },
-                    onContinueOffline = authSyncViewModel::continueOfflineLocalMode,
-                    onSubmitPinCreate = authSyncViewModel::submitOnboardingPinCreate,
-                    onBackToPinCreate = authSyncViewModel::backToPinCreate,
-                    onSubmitPinConfirm = authSyncViewModel::submitOnboardingPinConfirm,
-                    onCompleteFingerprint = authSyncViewModel::completeFingerprintOnboarding
-                )
-                return@CompositionLocalProvider
-            }
-
-            if (authState.isLocked) {
+            // Direct access to Dashboard by default (App Lock is OFF unless user manually enabled 6-digit PIN)
+            if (state.settings.pinLockEnabled && securityState.isLocked) {
                 LockScreen(
                     biometricEnabled = state.settings.biometricEnabled,
-                    errorMessage = authState.pinError,
-                    lockoutUntilMillis = authState.pinLockoutUntilMillis,
-                    accountMode = authState.accountMode,
-                    onSubmitPin = authSyncViewModel::verifyPinToUnlock,
-                    onBiometricSuccess = authSyncViewModel::unlockWithFingerprint,
-                    onFingerprintEnrollmentInvalidated = authSyncViewModel::onFingerprintEnrollmentInvalidated,
-                    onForgotPinRecoverViaGoogle = {
-                        context.findFragmentActivity()?.let { act ->
-                            authSyncViewModel.continueWithGoogle(act, isPinRecovery = true)
-                        }
-                    }
+                    errorMessage = securityState.pinError,
+                    lockoutUntilMillis = securityState.pinLockoutUntilMillis,
+                    onSubmitPin = securityViewModel::verifyPinToUnlock,
+                    onBiometricSuccess = securityViewModel::unlockWithFingerprint,
+                    onFingerprintEnrollmentInvalidated = securityViewModel::onFingerprintEnrollmentInvalidated
                 )
                 return@CompositionLocalProvider
             }
@@ -540,7 +422,7 @@ fun SpendlyRootApp(
                                     state = state,
                                     onShiftMonth = viewModel::shiftSelectedMonth,
                                     onSelectMember = viewModel::selectDashboardMember,
-                                    onLockNow = authSyncViewModel::lockManually,
+                                    onLockNow = securityViewModel::lockManually,
                                     onAddTransactionClick = { type -> openAddSheet(type) },
                                     onEditTransaction = { tx ->
                                         editingTransaction = tx
@@ -713,9 +595,6 @@ fun SpendlyRootApp(
                                 }
                                 SettingsScreen(
                                     state = state,
-                                    authState = authState,
-                                    onOpenAccountProfile = { navigateSubScreen(AccountProfileRoute) },
-                                    onOpenSyncStatus = { navigateSubScreen(SyncStatusRoute) },
                                     onOpenBackupRestore = { navigateSubScreen(BackupRestoreRoute) },
                                     onOpenSecuritySettings = { navigateSubScreen(SecuritySettingsRoute) },
                                     onOpenPermissionManager = { navigateSubScreen(PermissionManagerRoute) },
@@ -739,12 +618,12 @@ fun SpendlyRootApp(
                                     onDeleteMember = viewModel::deleteFamilyMember,
                                     onAddCategory = viewModel::addCategory,
                                     onDeleteCategory = viewModel::deleteCategory,
-                                    onSetPin = viewModel::setPin,
+                                    onSetPin = { pin -> securityViewModel.enablePin(pin) },
                                     onDisablePin = viewModel::disablePin,
-                                    onSetBiometricEnabled = authSyncViewModel::setFingerprintEnabled,
-                                    onSetAutoLockOnBackground = viewModel::setAutoLockOnBackground,
+                                    onSetBiometricEnabled = securityViewModel::setFingerprintEnabled,
+                                    onSetAutoLockOnBackground = securityViewModel::setAutoLockOnBackground,
                                     onSetSecureScreenEnabled = viewModel::setSecureScreenEnabled,
-                                    onLockNow = authSyncViewModel::lockManually,
+                                    onLockNow = securityViewModel::lockManually,
                                     onSetAutoBackupEnabled = viewModel::setAutoBackupEnabled,
                                     onTriggerAutoBackupNow = viewModel::triggerAutoBackupNow,
                                     onCreateBackupContent = viewModel::createBackupContent,
@@ -762,50 +641,11 @@ fun SpendlyRootApp(
                                 )
                             }
 
-                            composable<AccountProfileRoute> {
-                                var showChangePinFromProfile by remember { mutableStateOf(false) }
-                                AccountProfileScreen(
-                                    authState = authState,
-                                    settings = state.settings,
-                                    onBack = { navController.popBackStack() },
-                                    onContinueWithGoogle = {
-                                        context.findFragmentActivity()?.let { act ->
-                                            authSyncViewModel.continueWithGoogle(act, isPinRecovery = false)
-                                        }
-                                    },
-                                    onSyncNow = { authSyncViewModel.syncNow(silent = false) },
-                                    onOpenChangePin = { showChangePinFromProfile = true },
-                                    onToggleFingerprint = authSyncViewModel::setFingerprintEnabled,
-                                    onLogout = { authSyncViewModel.logout(context) },
-                                    onDeleteAccount = { cb -> authSyncViewModel.deleteAccount(context, cb) }
-                                )
-                                if (showChangePinFromProfile) {
-                                    ChangeSixDigitPinDialog(
-                                        onSubmit = authSyncViewModel::changePin,
-                                        onDismiss = { showChangePinFromProfile = false }
-                                    )
-                                }
-                            }
-
                             composable<PermissionManagerRoute> {
                                 PermissionManagerScreen(
                                     notificationAskedBefore = state.settings.notificationPermissionAsked,
-                                    onNotificationAsked = authSyncViewModel::markNotificationPermissionAsked,
+                                    onNotificationAsked = securityViewModel::markNotificationPermissionAsked,
                                     onBack = { navController.popBackStack() }
-                                )
-                            }
-
-                            composable<SyncStatusRoute> {
-                                SyncStatusScreen(
-                                    authState = authState,
-                                    onBack = { navController.popBackStack() },
-                                    onSyncNow = { authSyncViewModel.syncNow(silent = false) },
-                                    onContinueWithGoogle = {
-                                        context.findFragmentActivity()?.let { act ->
-                                            authSyncViewModel.continueWithGoogle(act, isPinRecovery = false)
-                                        }
-                                    },
-                                    onResolveConflict = authSyncViewModel::resolveConflict
                                 )
                             }
 
@@ -853,13 +693,9 @@ fun SpendlyRootApp(
                                     }
                                 }
 
-                                BackupRestoreScreen(
-                                    authState = authState,
+                                LocalBackupRestoreScreen(
                                     settings = state.settings,
                                     onBack = { navController.popBackStack() },
-                                    onToggleAutoCloudBackup = authSyncViewModel::setAutoCloudBackupEnabled,
-                                    onRunManualCloudBackup = authSyncViewModel::runManualCloudBackup,
-                                    onRestoreFromCloud = authSyncViewModel::restoreFromCloud,
                                     onToggleAutoLocalBackup = viewModel::setAutoBackupEnabled,
                                     onRunLocalSnapshotNow = viewModel::triggerAutoBackupNow,
                                     onExportLocalFileBackup = { showExportPassDialog = true },
@@ -897,15 +733,17 @@ fun SpendlyRootApp(
 
                             composable<SecuritySettingsRoute> {
                                 SecuritySettingsScreen(
-                                    authState = authState,
+                                    securityState = securityState,
                                     settings = state.settings,
                                     onBack = { navController.popBackStack() },
-                                    onChangePin = authSyncViewModel::changePin,
-                                    onToggleFingerprint = authSyncViewModel::setFingerprintEnabled,
-                                    onToggleAutoLockOnBackground = viewModel::setAutoLockOnBackground,
-                                    onSelectAutoLockTimeout = authSyncViewModel::setAutoLockTimeout,
+                                    onEnablePin = securityViewModel::enablePin,
+                                    onChangePin = securityViewModel::changePin,
+                                    onDisablePin = securityViewModel::disablePin,
+                                    onToggleFingerprint = securityViewModel::setFingerprintEnabled,
+                                    onToggleAutoLockOnBackground = securityViewModel::setAutoLockOnBackground,
+                                    onSelectAutoLockTimeout = securityViewModel::setAutoLockTimeout,
                                     onToggleSecureScreen = viewModel::setSecureScreenEnabled,
-                                    onLockNow = authSyncViewModel::lockManually
+                                    onLockNow = securityViewModel::lockManually
                                 )
                             }
 

@@ -4,23 +4,37 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,6 +54,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.security.PermissionAuditor
 import com.example.domain.model.ManagedPermissionKey
+import com.example.domain.model.PermissionAuditItem
+import com.example.domain.model.PermissionGrantStatus
 import com.example.ui.components.SpendlyCard
 import com.example.ui.theme.LocalSpendlyColors
 
@@ -124,11 +140,119 @@ fun PermissionManagerScreen(
                         Text("SMS, Camera & Storage Privacy Guarantee", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "SPENDLY 4.0 does NOT request READ_SMS, RECEIVE_SMS, READ_EXTERNAL_STORAGE, CAMERA, or Face Recognition permissions. Receipt photos use the zero-permission Android Photo Picker, and Auto-Track uses opt-in Notification Access or manual paste.",
+                            "SPENDLY 4.0.1 does NOT request READ_SMS, RECEIVE_SMS, READ_EXTERNAL_STORAGE, CAMERA, or Face Recognition permissions. Receipt photos use the zero-permission Android Photo Picker, and Auto-Track uses opt-in Notification Access or manual paste.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionStatusCard(
+    item: PermissionAuditItem,
+    onRequestRuntime: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val spendlyColors = LocalSpendlyColors.current
+    val (badgeColor, badgeIcon) = when (item.status) {
+        PermissionGrantStatus.GRANTED, PermissionGrantStatus.NOT_REQUIRED ->
+            spendlyColors.primaryGreen to Icons.Rounded.CheckCircle
+        PermissionGrantStatus.DENIED ->
+            spendlyColors.warning to Icons.Rounded.Info
+        PermissionGrantStatus.PERMANENTLY_DENIED, PermissionGrantStatus.UNAVAILABLE ->
+            spendlyColors.expense to Icons.Rounded.ErrorOutline
+    }
+
+    val leadingIcon = when (item.key) {
+        ManagedPermissionKey.INTERNET -> Icons.Rounded.Wifi
+        ManagedPermissionKey.NOTIFICATIONS -> Icons.Rounded.NotificationsActive
+        ManagedPermissionKey.NOTIFICATION_LISTENER -> Icons.Rounded.NotificationsActive
+        ManagedPermissionKey.FINGERPRINT_HARDWARE -> Icons.Rounded.Fingerprint
+    }
+
+    SpendlyCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = spendlyColors.primaryGreen,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = badgeColor.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = badgeIcon,
+                        contentDescription = null,
+                        tint = badgeColor,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = item.status.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = badgeColor,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = item.purpose,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = item.policyNote,
+            style = MaterialTheme.typography.labelSmall,
+            color = spendlyColors.mintGreen
+        )
+
+        if (item.status != PermissionGrantStatus.GRANTED &&
+            item.status != PermissionGrantStatus.NOT_REQUIRED &&
+            item.status != PermissionGrantStatus.UNAVAILABLE
+        ) {
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (item.isRuntimeRequestable) {
+                    Button(
+                        onClick = onRequestRuntime,
+                        modifier = Modifier.testTag("perm_request_${item.key.name.lowercase()}")
+                    ) {
+                        Text("Allow Permission")
+                    }
+                }
+                OutlinedButton(
+                    onClick = onOpenSettings,
+                    border = BorderStroke(1.dp, spendlyColors.cardBorder),
+                    modifier = Modifier.testTag("perm_settings_${item.key.name.lowercase()}")
+                ) {
+                    Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Open Settings")
                 }
             }
         }

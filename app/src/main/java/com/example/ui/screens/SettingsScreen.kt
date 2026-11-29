@@ -24,13 +24,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.CurrencyRupee
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.FileUpload
@@ -76,7 +74,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.example.domain.model.AccountMode
 import com.example.domain.model.AiLanguage
 import com.example.domain.model.AppLanguage
 import com.example.domain.model.Category
@@ -93,7 +90,6 @@ import com.example.ui.components.SpendlyFullLogoCard
 import com.example.ui.components.SpendlyHeaderBrandPill
 import com.example.ui.components.SpendlySymbolBadge
 import com.example.ui.theme.LocalSpendlyColors
-import com.example.ui.viewmodel.SpendlyAuthSyncUiState
 import com.example.ui.viewmodel.SpendlyUiState
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -104,14 +100,11 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     state: SpendlyUiState,
-    authState: SpendlyAuthSyncUiState = SpendlyAuthSyncUiState(),
-    onOpenAccountProfile: () -> Unit = {},
-    onOpenSyncStatus: () -> Unit = {},
     onOpenBackupRestore: () -> Unit = {},
     onOpenSecuritySettings: () -> Unit = {},
     onOpenPermissionManager: () -> Unit = {},
     onOpenAppUpdates: () -> Unit = {},
-    appUpdateSubtitle: String = "v4.0.0 • Check official GitHub Releases",
+    appUpdateSubtitle: String = "v4.0.1 • Check official GitHub Releases",
     onSetCurrency: (CurrencyOption) -> Unit,
     onSetTheme: (ThemePreference) -> Unit,
     onSetAppLanguage: (AppLanguage) -> Unit = {},
@@ -289,12 +282,11 @@ fun SettingsScreen(
                 }
             }
 
-            // User Profile Header Card
+            // Local Household Profile Header Card
             item {
-                val isGoogleSignedIn = authState.accountMode == AccountMode.GOOGLE_SUPABASE && authState.profile != null
                 SpendlyCard(
-                    onClick = onOpenAccountProfile,
-                    modifier = Modifier.testTag("settings_account_header_card")
+                    onClick = { showFamilyDialog = true },
+                    modifier = Modifier.testTag("settings_profile_header_card")
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -312,13 +304,12 @@ fun SettingsScreen(
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = authState.profile?.fullName ?: primaryMember?.name ?: "Spendly User",
+                                text = primaryMember?.name ?: "Spendly User",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = authState.profile?.email
-                                    ?: "${primaryMember?.relationship ?: "Primary"} • ${state.members.size} profile(s) • ${state.allTransactions.size} entries",
+                                text = "${primaryMember?.relationship ?: "Primary"} • ${state.members.size} profile(s) • ${state.allTransactions.size} entries",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -339,7 +330,7 @@ fun SettingsScreen(
                                         )
                                         Spacer(Modifier.width(6.dp))
                                         Text(
-                                            text = if (isGoogleSignedIn) "Google Cloud Sync Active" else "Local Offline Vault",
+                                            text = "Private On-Device Vault",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = spendlyColors.mintGreen
                                         )
@@ -348,57 +339,35 @@ fun SettingsScreen(
                             }
                         }
                         OutlinedButton(
-                            onClick = onOpenAccountProfile,
+                            onClick = { showFamilyDialog = true },
                             border = BorderStroke(1.dp, spendlyColors.cardBorder),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Text("Account")
+                            Text("Manage")
                         }
                     }
                 }
             }
 
-            // SPENDLY 4.0 Account, Cloud Sync, Security & Permissions Hub
+            // SPENDLY 4.0.1 Backup, Security, Permissions & Updates Hub
             item {
-                val pendingSync = authState.syncStatus.pendingUploadCount
-                val conflictsCount = authState.conflicts.size
-                SettingsSectionCard(title = "Account, Cloud & Security Center") {
-                    SettingsActionRow(
-                        icon = Icons.Rounded.AccountCircle,
-                        title = "Account Profile",
-                        subtitle = if (authState.profile != null) {
-                            "${authState.profile.email} • Switch account, logout & account control"
-                        } else {
-                            "Sign in with Google for cross-device Supabase sync & cloud backup"
-                        },
-                        onClick = onOpenAccountProfile,
-                        testTag = "setting_account_profile"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.CloudSync,
-                        title = "Cloud Sync Status",
-                        subtitle = when {
-                            conflictsCount > 0 -> "$conflictsCount sync conflict(s) awaiting review"
-                            pendingSync > 0 -> "$pendingSync change(s) queued • ${authState.syncStatus.statusMessage}"
-                            else -> authState.syncStatus.statusMessage
-                        },
-                        onClick = onOpenSyncStatus,
-                        testTag = "setting_sync_status"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
+                SettingsSectionCard(title = "Backup, Security & Updates") {
                     SettingsActionRow(
                         icon = Icons.Rounded.Backup,
-                        title = "Cloud & Local Backup Center",
-                        subtitle = "Encrypted cloud snapshots, restore after reinstall & history",
+                        title = "Local Backup & Restore Center",
+                        subtitle = "AES-256-GCM encrypted offline snapshots & file restore",
                         onClick = onOpenBackupRestore,
                         testTag = "setting_backup_center"
                     )
                     HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
                     SettingsActionRow(
                         icon = Icons.Rounded.Security,
-                        title = "Security Settings (6-Digit PIN & Fingerprint)",
-                        subtitle = "Auto-lock timeout (${settings.autoLockTimeout.label}), fingerprint-only unlock & Play Protect audit",
+                        title = "Security Settings (Optional PIN & Fingerprint)",
+                        subtitle = if (settings.pinLockEnabled) {
+                            "PIN active • Auto-lock ${if (settings.autoLockOnBackground) settings.autoLockTimeout.label else "OFF"} • Fingerprint-only"
+                        } else {
+                            "App Lock OFF (default) • Tap to configure optional 6-digit PIN & Fingerprint"
+                        },
                         onClick = onOpenSecuritySettings,
                         testTag = "setting_security_center"
                     )
@@ -558,13 +527,20 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.Lock, contentDescription = null, tint = spendlyColors.primaryGreen)
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Mandatory 6-Digit PIN Lock", style = MaterialTheme.typography.titleSmall)
+                            Text("Optional 6-Digit PIN Lock", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                text = if (settings.pinLockEnabled) "Active (PBKDF2 120k + Keystore + brute-force lockout)" else "Required — tap to set your 6-digit PIN",
+                                text = if (settings.pinLockEnabled) "Active (PBKDF2 120k + Keystore + brute-force lockout)" else "OFF by default — tap to enable optional app lock",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        Switch(
+                            checked = settings.pinLockEnabled,
+                            onCheckedChange = { enable ->
+                                if (enable) showSetPinDialog = true else showDisablePinConfirm = true
+                            },
+                            modifier = Modifier.testTag("setting_pin_lock_switch")
+                        )
                     }
 
                     if (settings.pinLockEnabled) {
@@ -839,7 +815,7 @@ fun SettingsScreen(
                     SettingsActionRow(
                         icon = Icons.Rounded.Info,
                         title = "About Spendly",
-                        subtitle = "v4.0.0 • Track • Plan • Save • Cloud-Synced Finance Ecosystem",
+                        subtitle = "v4.0.1 • Track • Plan • Save • Private On-Device Finance Ecosystem",
                         onClick = { showAboutDialog = true }
                     )
                     HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))

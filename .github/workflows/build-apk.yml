@@ -42,9 +42,6 @@ jobs:
       - name: Write transient .env for CI build metadata
         run: |
           cat <<EOF > .env
-          SUPABASE_URL=SUPABASE_URL_PLACEHOLDER
-          SUPABASE_ANON_KEY=SUPABASE_ANON_KEY_PLACEHOLDER
-          GOOGLE_WEB_CLIENT_ID=GOOGLE_WEB_CLIENT_ID_PLACEHOLDER
           GITHUB_RELEASE_REPO=${GITHUB_REPOSITORY}
           EOF
           chmod 600 .env

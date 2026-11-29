@@ -18,34 +18,6 @@ enum class AutoLockTimeout(val label: String, val timeoutMillis: Long, val secon
     }
 }
 
-@Serializable
-enum class AccountMode {
-    UNAUTHENTICATED,
-    GOOGLE_SUPABASE,
-    LOCAL_OFFLINE
-}
-
-@Serializable
-data class UserProfile(
-    val userId: String,
-    val email: String,
-    val fullName: String,
-    val avatarUrl: String = "",
-    val emailVerified: Boolean = false,
-    val createdAtIso: String = ""
-)
-
-@Serializable
-data class AuthSession(
-    val accessToken: String,
-    val refreshToken: String,
-    val expiresAtEpochSeconds: Long,
-    val profile: UserProfile
-) {
-    fun isExpired(nowEpochSeconds: Long = System.currentTimeMillis() / 1000L): Boolean =
-        nowEpochSeconds >= (expiresAtEpochSeconds - 60L)
-}
-
 enum class FingerprintAvailability {
     READY,
     NO_HARDWARE,
@@ -80,16 +52,6 @@ data class PermissionAuditItem(
     val policyNote: String
 )
 
-enum class SyncPhase {
-    IDLE,
-    SYNCING,
-    SUCCEEDED,
-    OFFLINE_QUEUED,
-    CONFLICT_DETECTED,
-    ERROR,
-    NOT_CONFIGURED
-}
-
 data class SyncConflictRecord(
     val id: Long = 0L,
     val ownerUserId: String,
@@ -114,27 +76,6 @@ data class CloudBackupRecord(
     val status: String,
     val payloadSha256: String
 )
-
-data class SyncStatusOverview(
-    val phase: SyncPhase = SyncPhase.IDLE,
-    val isCloudConfigured: Boolean = false,
-    val isSignedInToCloud: Boolean = false,
-    val lastSyncedAtMillis: Long = 0L,
-    val pendingUploadCount: Int = 0,
-    val conflictCount: Int = 0,
-    val statusMessage: String = "Ready",
-    val lastError: String? = null
-)
-
-enum class OnboardingStage {
-    WELCOME,
-    PERMISSIONS,
-    GOOGLE_LOGIN,
-    PIN_CREATE,
-    PIN_CONFIRM,
-    FINGERPRINT_SETUP,
-    COMPLETE
-}
 
 data class SecurityCheckItem(
     val title: String,

@@ -38,7 +38,7 @@ object PermissionAuditor {
             PermissionAuditItem(
                 key = ManagedPermissionKey.INTERNET,
                 title = "Internet & Network State",
-                purpose = "Used for HTTPS Google Sign-In, Supabase two-way cloud sync, cloud backups, and optional Spendly AI insights. All core ledger features still work 100% offline.",
+                purpose = "Used for optional Spendly AI insights and checking official GitHub Release updates. All core finance tracking works 100% offline with zero account required.",
                 status = PermissionGrantStatus.NOT_REQUIRED,
                 isRuntimeRequestable = false,
                 isOptional = false,
@@ -47,13 +47,13 @@ object PermissionAuditor {
             PermissionAuditItem(
                 key = ManagedPermissionKey.NOTIFICATIONS,
                 title = "Notifications (Android 13+)",
-                purpose = "Delivers 50%/80%/100% budget milestone alerts, EMI & bill reminders, low wallet balance alerts, and cloud backup failure notices.",
+                purpose = "Delivers 50%/80%/100% budget milestone alerts, EMI & bill reminders, and low wallet balance alerts.",
                 status = notifStatus,
                 isRuntimeRequestable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     notifStatus != PermissionGrantStatus.GRANTED &&
                     notifStatus != PermissionGrantStatus.PERMANENTLY_DENIED,
                 isOptional = true,
-                policyNote = "Optional runtime permission. Denying this never blocks expense tracking or cloud sync."
+                policyNote = "Optional runtime permission. Denying this never blocks expense tracking."
             ),
             PermissionAuditItem(
                 key = ManagedPermissionKey.NOTIFICATION_LISTENER,
@@ -62,12 +62,12 @@ object PermissionAuditor {
                 status = if (listenerEnabled) PermissionGrantStatus.GRANTED else PermissionGrantStatus.DENIED,
                 isRuntimeRequestable = false,
                 isOptional = true,
-                policyNote = "SPENDLY 4.0 does NOT request READ_SMS or RECEIVE_SMS to protect your privacy and comply with Google Play policy."
+                policyNote = "SPENDLY 4.0.1 does NOT request READ_SMS or RECEIVE_SMS to protect your privacy and comply with Google Play policy."
             ),
             PermissionAuditItem(
                 key = ManagedPermissionKey.FINGERPRINT_HARDWARE,
                 title = "Fingerprint Hardware",
-                purpose = "Optional fast unlock using Android BiometricPrompt (BIOMETRIC_STRONG). Face Unlock is strictly excluded; your 6-digit PIN always works as fallback.",
+                purpose = "Optional fast unlock (OFF by default) using Android BiometricPrompt (BIOMETRIC_STRONG). Face Unlock is strictly excluded; your 6-digit PIN always works as fallback.",
                 status = when (fpStatus) {
                     FingerprintAvailability.READY -> PermissionGrantStatus.GRANTED
                     FingerprintAvailability.NO_HARDWARE -> PermissionGrantStatus.UNAVAILABLE

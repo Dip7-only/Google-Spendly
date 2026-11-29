@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Version label for artifacts (e.g. v4.0.0, v4.1.0, v5.0.0)'
+        description: 'Version label for artifacts (e.g. v4.0.1, v4.1.0, v5.0.0)'
         required: true
-        default: 'v4.0.0'
+        default: 'v4.0.1'
       release_notes:
         description: 'Optional release summary shown inside SPENDLY update dialog'
         required: false
@@ -114,16 +114,9 @@ jobs:
           fi
           echo "cert_sha256=$CERT_SHA256" >> "$GITHUB_OUTPUT"
 
-      - name: Write transient .env from GitHub Secrets & repository identity
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+      - name: Write transient .env with repository identity
         run: |
           cat <<EOF > .env
-          SUPABASE_URL=${SUPABASE_URL:-SUPABASE_URL_PLACEHOLDER}
-          SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-SUPABASE_ANON_KEY_PLACEHOLDER}
-          GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID:-GOOGLE_WEB_CLIENT_ID_PLACEHOLDER}
           GITHUB_RELEASE_REPO=${GITHUB_REPOSITORY}
           EOF
           chmod 600 .env

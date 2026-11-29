@@ -1,11 +1,8 @@
 package com.example
 
+import com.example.data.preferences.AppSettings
 import com.example.data.security.BackupCrypto
-import com.example.data.sync.ConflictResolutionOutcome
-import com.example.data.sync.SyncConflictPolicy
-import com.example.domain.model.AuthSession
 import com.example.domain.model.AutoLockTimeout
-import com.example.domain.model.UserProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -16,6 +13,14 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
 class Spendly40SecurityAndSyncTest {
+
+    @Test
+    fun defaultAppSettingsDisableAllLocksForDirectDashboardAccess() {
+        val defaults = AppSettings()
+        assertFalse("PIN lock must be OFF by default in SPENDLY 4.0.1", defaults.pinLockEnabled)
+        assertFalse("Fingerprint lock must be OFF by default in SPENDLY 4.0.1", defaults.biometricEnabled)
+        assertFalse("Background auto-lock must be OFF by default in SPENDLY 4.0.1", defaults.autoLockOnBackground)
+    }
 
     @Test
     fun pinHashingUsesV2PrefixAndConstantTimeVerification() {
@@ -40,31 +45,21 @@ class Spendly40SecurityAndSyncTest {
     }
 
     @Test
-    fun sha256AndPkceChallengeGenerationAreDeterministicAndUrlSafe() {
-        val hex = BackupCrypto.sha256Hex("spendly-4-0-integrity")
+    fun sha256IntegrityHashIsDeterministic() {
+        val hex = BackupCrypto.sha256Hex("spendly-4-0-1-integrity")
         assertEquals(64, hex.length)
-        assertEquals(hex, BackupCrypto.sha256Hex("spendly-4-0-integrity"))
-        assertNotEquals(hex, BackupCrypto.sha256Hex("spendly-4-0-tampered"))
-
-        val verifier = BackupCrypto.generateSecureRandomUrlSafe(32)
-        assertTrue(verifier.length >= 43)
-        assertFalse(verifier.contains("="))
-        assertFalse(verifier.contains("+"))
-        assertFalse(verifier.contains("/"))
-
-        val challenge = BackupCrypto.sha256Base64Url(verifier)
-        assertEquals(43, challenge.length)
-        assertEquals(challenge, BackupCrypto.sha256Base64Url(verifier))
+        assertEquals(hex, BackupCrypto.sha256Hex("spendly-4-0-1-integrity"))
+        assertNotEquals(hex, BackupCrypto.sha256Hex("spendly-4-0-1-tampered"))
     }
 
     @Test
     fun encryptedBackupRoundTripProtectsIntegrity() {
-        val sampleJson = """{"version":3,"ownerUserId":"user-abc-123","transactions":[{"id":1,"amount":25000}]}"""
-        val encrypted = BackupCrypto.encryptBackup(sampleJson, "StrongVaultKey!40")
+        val sampleJson = """{"version":3,"transactions":[{"id":1,"amount":25000}]}"""
+        val encrypted = BackupCrypto.encryptBackup(sampleJson, "StrongVaultKey!401")
         assertTrue(BackupCrypto.isEncryptedBackup(encrypted))
-        assertFalse(encrypted.contains("user-abc-123"))
+        assertFalse(encrypted.contains("25000"))
 
-        val decrypted = BackupCrypto.decryptBackup(encrypted, "StrongVaultKey!40")
+        val decrypted = BackupCrypto.decryptBackup(encrypted, "StrongVaultKey!401")
         assertEquals(sampleJson, decrypted)
 
         val wrongKeyFailed = runCatching {
@@ -82,80 +77,5 @@ class Spendly40SecurityAndSyncTest {
 
         assertEquals(AutoLockTimeout.THIRTY_SECONDS, AutoLockTimeout.fromName("THIRTY_SECONDS"))
         assertEquals(AutoLockTimeout.IMMEDIATELY, AutoLockTimeout.fromName("UNKNOWN_FALLBACK"))
-    }
-
-    @Test
-    fun authSessionExpiryChecksIncludeSafetySkewWindow() {
-        val profile = UserProfile(
-            userId = "uid-1",
-            fullName = "Test User",
-            email = "test@example.com"
-        )
-        val active = AuthSession(
-            accessToken = "tok-active",
-            refreshToken = "ref-1",
-            expiresAtEpochSeconds = (System.currentTimeMillis() / 1000L) + 3600L,
-            profile = profile
-        )
-        val expiringSoon = active.copy(
-            expiresAtEpochSeconds = (System.currentTimeMillis() / 1000L) + 20L
-        )
-        assertFalse(active.isExpired())
-        assertTrue(expiringSoon.isExpired())
-    }
-
-    @Test
-    fun syncConflictPolicyDetectsSimultaneousEditsPushPullAndInSync() {
-        // Simultaneous local & remote edit -> RECORD_CONFLICT (never silent overwrite)
-        assertEquals(
-            ConflictResolutionOutcome.RECORD_CONFLICT,
-            SyncConflictPolicy.evaluate(
-                localDirty = true,
-                localVersion = 3,
-                lastSyncedVersion = 2,
-                remoteVersion = 3,
-                localUpdatedAtMillis = 10_000L,
-                remoteUpdatedAtMillis = 12_000L
-            )
-        )
-
-        // Local dirty, remote untouched -> PUSH_LOCAL
-        assertEquals(
-            ConflictResolutionOutcome.PUSH_LOCAL,
-            SyncConflictPolicy.evaluate(
-                localDirty = true,
-                localVersion = 3,
-                lastSyncedVersion = 2,
-                remoteVersion = 2,
-                localUpdatedAtMillis = 15_000L,
-                remoteUpdatedAtMillis = 10_000L
-            )
-        )
-
-        // Local clean, remote newer -> APPLY_REMOTE
-        assertEquals(
-            ConflictResolutionOutcome.APPLY_REMOTE,
-            SyncConflictPolicy.evaluate(
-                localDirty = false,
-                localVersion = 2,
-                lastSyncedVersion = 2,
-                remoteVersion = 3,
-                localUpdatedAtMillis = 10_000L,
-                remoteUpdatedAtMillis = 15_000L
-            )
-        )
-
-        // Clean and matching versions -> ALREADY_IN_SYNC
-        assertEquals(
-            ConflictResolutionOutcome.ALREADY_IN_SYNC,
-            SyncConflictPolicy.evaluate(
-                localDirty = false,
-                localVersion = 2,
-                lastSyncedVersion = 2,
-                remoteVersion = 2,
-                localUpdatedAtMillis = 10_000L,
-                remoteUpdatedAtMillis = 10_500L
-            )
-        )
     }
 }

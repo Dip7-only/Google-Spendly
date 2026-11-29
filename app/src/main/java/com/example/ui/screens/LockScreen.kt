@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.example.data.security.FingerprintAuthManager
-import com.example.domain.model.AccountMode
 import com.example.domain.model.FingerprintAvailability
 import com.example.ui.components.PinPadView
 import com.example.ui.components.SpendlyGradientButton
@@ -49,17 +48,15 @@ fun LockScreen(
     biometricEnabled: Boolean,
     errorMessage: String?,
     lockoutUntilMillis: Long = 0L,
-    accountMode: AccountMode = AccountMode.LOCAL_OFFLINE,
     onSubmitPin: (String) -> Unit,
     onBiometricSuccess: () -> Unit,
-    onFingerprintEnrollmentInvalidated: () -> Unit = {},
-    onForgotPinRecoverViaGoogle: (() -> Unit)? = null
+    onFingerprintEnrollmentInvalidated: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val spendlyColors = LocalSpendlyColors.current
     var pinInput by remember { mutableStateOf("") }
     var fpStatusMessage by remember { mutableStateOf<String?>(null) }
-    var showForgotDialog by remember { mutableStateOf(false) }
+    var showPinHelpDialog by remember { mutableStateOf(false) }
 
     var remainingLockoutSeconds by remember(lockoutUntilMillis) {
         mutableLongStateOf(((lockoutUntilMillis - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L))
@@ -86,7 +83,7 @@ fun LockScreen(
         FingerprintAuthManager.authenticate(
             activity = activity,
             title = "Unlock Spendly",
-            subtitle = "Use your fingerprint sensor or switch to your 6-digit PIN",
+            subtitle = "Use your fingerprint sensor or enter your 6-digit PIN",
             onSuccess = onBiometricSuccess,
             onError = { err -> fpStatusMessage = err },
             onEnrollmentInvalidated = onFingerprintEnrollmentInvalidated
@@ -189,46 +186,29 @@ fun LockScreen(
             Spacer(Modifier.height(10.dp))
 
             TextButton(
-                onClick = { showForgotDialog = true },
+                onClick = { showPinHelpDialog = true },
                 modifier = Modifier.testTag("forgot_pin_button")
             ) {
-                Text("Forgot 6-Digit PIN?")
+                Text("Need help with App Lock?")
             }
         }
     }
 
-    if (showForgotDialog) {
+    if (showPinHelpDialog) {
         AlertDialog(
-            onDismissRequest = { showForgotDialog = false },
-            title = { Text("Forgot 6-Digit PIN") },
+            onDismissRequest = { showPinHelpDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("Local App Lock Protection") },
             text = {
                 Text(
-                    if (accountMode == AccountMode.GOOGLE_SUPABASE && onForgotPinRecoverViaGoogle != null) {
-                        "To protect your financial data, Spendly requires fresh Google OAuth identity verification before letting you reset your 6-digit PIN."
-                    } else {
-                        "You are currently in Local Offline Mode without a linked Google account. For security, PIN cannot be bypassed locally without re-verifying a linked Google account."
-                    }
+                    "Your 6-digit PIN is hashed locally on this device using PBKDF2-HMAC-SHA256 and Android Keystore. " +
+                        "Because Spendly stores your finances privately on-device with no login account, the PIN cannot be bypassed remotely. " +
+                        "Once unlocked (via PIN or enrolled fingerprint), you can change or disable App Lock anytime in Security Settings."
                 )
             },
             confirmButton = {
-                if (accountMode == AccountMode.GOOGLE_SUPABASE && onForgotPinRecoverViaGoogle != null) {
-                    TextButton(
-                        onClick = {
-                            showForgotDialog = false
-                            onForgotPinRecoverViaGoogle()
-                        }
-                    ) {
-                        Text("Verify with Google")
-                    }
-                } else {
-                    TextButton(onClick = { showForgotDialog = false }) {
-                        Text("Understood")
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showForgotDialog = false }) {
-                    Text("Cancel")
+                TextButton(onClick = { showPinHelpDialog = false }) {
+                    Text("Understood")
                 }
             }
         )

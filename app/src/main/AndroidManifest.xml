@@ -2,14 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Normal install-time permissions for Supabase Auth/Sync and Firebase AI Logic (HTTPS only) -->
+    <!-- Normal install-time permissions for Spendly AI (Firebase AI Logic) and GitHub release update checks (HTTPS only) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Optional runtime permission for budget, EMI, bill, sync & backup notifications on Android 13+ -->
+    <!-- Optional runtime permission for budget, EMI, and bill reminders on Android 13+ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Explicit fingerprint hardware feature declaration (optional; PIN fallback always available; NO Face permissions) -->
+    <!-- Explicit fingerprint hardware feature declaration (optional; PIN & Fingerprint OFF by default; NO Face permissions) -->
     <uses-feature
         android:name="android.hardware.fingerprint"
         android:required="false" />
@@ -39,16 +39,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-
-            <!-- OAuth PKCE callback deep link for Supabase Google Sign-In browser fallback -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:host="auth-callback"
-                    android:scheme="com.aistudio.spendly.kpxmvr" />
             </intent-filter>
         </activity>
 

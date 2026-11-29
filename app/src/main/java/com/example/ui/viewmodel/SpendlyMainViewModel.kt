@@ -15,8 +15,6 @@ import com.example.data.preferences.AppSettings
 import com.example.data.repository.AutoIngestOutcome
 import com.example.data.repository.RestoreSummary
 import com.example.data.repository.SpendlyRepository
-import com.example.data.sync.SupabaseSyncEngine
-import com.example.worker.CloudSyncWorker
 import com.example.domain.model.AiLanguage
 import com.example.domain.model.AiMonthlyRecapAnalysis
 import com.example.domain.model.AiReportNarrative
@@ -469,23 +467,11 @@ class SpendlyMainViewModel(
         }
     }
 
-    private suspend fun trackSyncChange(entityType: String, localId: Long, isDeleted: Boolean = false) {
-        val app = getApplication<SpendlyApplication>()
-        val ownerId = app.container.sessionStore.getCurrentState().activeOwnerUserId
-        if (isDeleted) {
-            repository.markLocalRecordDeleted(ownerId, entityType, localId)
-        } else if (localId > 0L) {
-            repository.markLocalRecordDirty(ownerId, entityType, localId)
-        }
-        CloudSyncWorker.enqueueImmediate(app)
-    }
-
     // --- CRUD: Transactions ---
     fun saveTransaction(record: TransactionRecord, onDone: () -> Unit = {}) {
         viewModelScope.launch {
             runCatching {
-                val savedId = repository.saveTransaction(record)
-                trackSyncChange(SupabaseSyncEngine.TYPE_TRANSACTION, if (record.id != 0L) record.id else savedId)
+                repository.saveTransaction(record)
                 refreshWidget()
                 val settings = repository.settingsFlow.first()
                 if (settings.notificationsEnabled) {
@@ -507,7 +493,6 @@ class SpendlyMainViewModel(
     fun deleteTransaction(id: Long) {
         viewModelScope.launch {
             runCatching {
-                trackSyncChange(SupabaseSyncEngine.TYPE_TRANSACTION, id, isDeleted = true)
                 repository.deleteTransaction(id)
                 refreshWidget()
             }.onSuccess {
@@ -522,8 +507,7 @@ class SpendlyMainViewModel(
     fun saveWallet(wallet: Wallet) {
         viewModelScope.launch {
             runCatching {
-                val savedId = repository.saveWallet(wallet)
-                trackSyncChange(SupabaseSyncEngine.TYPE_WALLET, if (wallet.id != 0L) wallet.id else savedId)
+                repository.saveWallet(wallet)
                 refreshWidget()
             }.onSuccess {
                 _messages.tryEmit(if (wallet.id == 0L) "Wallet \"${wallet.name}\" added" else "Wallet updated")
@@ -536,7 +520,6 @@ class SpendlyMainViewModel(
     fun deleteWallet(wallet: Wallet) {
         viewModelScope.launch {
             runCatching {
-                trackSyncChange(SupabaseSyncEngine.TYPE_WALLET, wallet.id, isDeleted = true)
                 repository.deleteWallet(wallet)
                 refreshWidget()
             }.onSuccess {
@@ -577,8 +560,7 @@ class SpendlyMainViewModel(
     fun saveEmiLoan(loan: EmiLoan) {
         viewModelScope.launch {
             runCatching {
-                val savedId = repository.saveEmiLoan(loan)
-                trackSyncChange(SupabaseSyncEngine.TYPE_EMI_LOAN, if (loan.id != 0L) loan.id else savedId)
+                repository.saveEmiLoan(loan)
             }.onSuccess {
                 _messages.tryEmit(if (loan.id == 0L) "EMI loan added" else "EMI loan updated")
             }.onFailure { err ->
@@ -607,7 +589,6 @@ class SpendlyMainViewModel(
                     logAsExpenseTransaction = logAsExpenseTransaction,
                     note = note
                 )
-                trackSyncChange(SupabaseSyncEngine.TYPE_EMI_LOAN, loanId)
                 refreshWidget()
             }.onSuccess {
                 _messages.tryEmit(if (isEarlyPrepayment) "Early prepayment recorded" else "EMI installment logged")
@@ -621,7 +602,6 @@ class SpendlyMainViewModel(
         viewModelScope.launch {
             runCatching {
                 repository.toggleEmiCompleted(loan, completed)
-                trackSyncChange(SupabaseSyncEngine.TYPE_EMI_LOAN, loan.id)
             }
                 .onSuccess { _messages.tryEmit(if (completed) "Loan marked completed" else "Loan reopened") }
         }
@@ -630,7 +610,6 @@ class SpendlyMainViewModel(
     fun deleteEmiLoan(loanId: Long) {
         viewModelScope.launch {
             runCatching {
-                trackSyncChange(SupabaseSyncEngine.TYPE_EMI_LOAN, loanId, isDeleted = true)
                 repository.deleteEmiLoan(loanId)
             }
                 .onSuccess { _messages.tryEmit("Loan removed") }
@@ -641,8 +620,7 @@ class SpendlyMainViewModel(
     fun saveSubscription(sub: SubscriptionRecord) {
         viewModelScope.launch {
             runCatching {
-                val savedId = repository.saveSubscription(sub)
-                trackSyncChange(SupabaseSyncEngine.TYPE_SUBSCRIPTION, if (sub.id != 0L) sub.id else savedId)
+                repository.saveSubscription(sub)
             }
                 .onSuccess { _messages.tryEmit(if (sub.id == 0L) "Subscription added" else "Subscription updated") }
                 .onFailure { err -> _messages.tryEmit("Failed to save subscription: ${err.localizedMessage}") }
@@ -653,7 +631,6 @@ class SpendlyMainViewModel(
         viewModelScope.launch {
             runCatching {
                 repository.payAndAdvanceSubscription(sub, logAsExpense)
-                trackSyncChange(SupabaseSyncEngine.TYPE_SUBSCRIPTION, sub.id)
                 refreshWidget()
             }.onSuccess {
                 _messages.tryEmit("${sub.name} renewed & logged")
@@ -666,7 +643,6 @@ class SpendlyMainViewModel(
     fun deleteSubscription(id: Long) {
         viewModelScope.launch {
             runCatching {
-                trackSyncChange(SupabaseSyncEngine.TYPE_SUBSCRIPTION, id, isDeleted = true)
                 repository.deleteSubscription(id)
             }
                 .onSuccess { _messages.tryEmit("Subscription deleted") }
@@ -677,8 +653,7 @@ class SpendlyMainViewModel(
     fun saveRecurringBill(bill: RecurringBill) {
         viewModelScope.launch {
             runCatching {
-                val savedId = repository.saveRecurringBill(bill)
-                trackSyncChange(SupabaseSyncEngine.TYPE_RECURRING_BILL, if (bill.id != 0L) bill.id else savedId)
+                repository.saveRecurringBill(bill)
             }
                 .onSuccess { _messages.tryEmit(if (bill.id == 0L) "Bill added" else "Bill updated") }
                 .onFailure { err -> _messages.tryEmit("Failed to save bill: ${err.localizedMessage}") }

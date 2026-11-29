@@ -621,13 +621,13 @@ fun AboutSpendlyDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Version 4.0.0 — Secure Cloud-Synced Personal & Family Finance Ecosystem",
+                    text = "Version 4.0.1 — Private, Direct-Access Personal & Family Finance Ecosystem",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = spendlyColors.mintGreen
                 )
                 Text(
-                    text = "• Hybrid Local + Cloud Sync: Instant Room SQLite storage with optional Google OAuth + Supabase PostgreSQL two-way sync, strict Row Level Security, conflict resolution, and verified SHA-256 cloud backups.",
+                    text = "• Direct Access & Local-First Vault: Opens straight to your Dashboard with zero login, zero registration, and instant Room SQLite storage for wallets, EMIs, subscriptions, budgets, savings goals, and family profiles.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -637,12 +637,12 @@ fun AboutSpendlyDialog(onDismiss: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "• Hardened Security: Mandatory 6-digit PIN (PBKDF2 120k + Android Keystore AES-256-GCM), strict Fingerprint-only BiometricPrompt (Face Unlock excluded), configurable auto-lock timeout, and FLAG_SECURE privacy screen.",
+                    text = "• Optional On-Device Security: Optional 6-digit PIN (PBKDF2 120k + Android Keystore AES-256-GCM), strict Fingerprint-only BiometricPrompt (Face Unlock excluded), configurable auto-lock timeout, and FLAG_SECURE privacy screen — all OFF by default unless you enable them.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "• Play Protect Compliant: Zero SMS permissions, zero broad storage permissions, HTTPS-only network policy, and zero ad SDKs or trackers.",
+                    text = "• Play Protect Compliant: Zero SMS permissions, zero broad storage permissions, AES-256-GCM encrypted offline backups, HTTPS-only network policy, and zero ad SDKs or trackers.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

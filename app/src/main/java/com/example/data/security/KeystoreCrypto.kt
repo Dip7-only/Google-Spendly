@@ -25,6 +25,8 @@ class KeystoreCrypto {
         }.getOrDefault(false)
     }
 
+    fun isKeystoreReady(): Boolean = isKeystoreAvailable
+
     fun encrypt(plainText: String): String = encryptWithAlias(plainText, notesKeyAlias)
 
     fun decrypt(storedValue: String): String = decryptWithAlias(storedValue, notesKeyAlias)
