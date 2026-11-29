@@ -7,20 +7,25 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Version label for artifacts (e.g. v4.0.1, v4.1.0, v5.0.0)'
+        description: 'Version tag / existing GitHub Release to attach APK to (e.g. v4.0.1)'
         required: true
         default: 'v4.0.1'
+      publish_to_release:
+        description: 'Upload signed APK, AAB & release-manifest.json to the GitHub Release'
+        required: false
+        type: boolean
+        default: true
       release_notes:
         description: 'Optional release summary shown inside SPENDLY update dialog'
         required: false
-        default: 'Official signed SPENDLY production release with full data preservation.'
+        default: 'SPENDLY 4.0.1 — Direct Dashboard access without login, optional App Lock (OFF by default), full data preservation.'
 
 permissions:
   contents: write
 
 jobs:
   release-android:
-    name: Build Signed Production APK, AAB & Release Manifest
+    name: Build Signed Production APK, AAB & Upload to GitHub Release
     runs-on: ubuntu-latest
 
     steps:
@@ -57,6 +62,10 @@ jobs:
             if [ -z "$RELEASE_LABEL" ]; then
               RELEASE_LABEL="v${VERSION_NAME}"
             fi
+            if [ "$RELEASE_LABEL" != "v${VERSION_NAME}" ]; then
+              echo "::error::Selected release_tag ($RELEASE_LABEL) does not match versionName (v${VERSION_NAME}) in app/build.gradle.kts."
+              exit 1
+            fi
           fi
 
           echo "release_label=$RELEASE_LABEL" >> "$GITHUB_OUTPUT"
@@ -78,14 +87,19 @@ jobs:
             exit 1
           fi
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: 'temurin'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK Licenses & Install Required SDK 36.1 Packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platform-tools" "build-tools;36.0.0" "platforms;android-36" "platforms;android-36.1"
 
       - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
@@ -104,7 +118,7 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/spendly-upload-key.jks"
+          echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$RUNNER_TEMP/spendly-upload-key.jks"
           chmod 600 "$RUNNER_TEMP/spendly-upload-key.jks"
           CERT_SHA256=$(keytool -list -v -keystore "$RUNNER_TEMP/spendly-upload-key.jks" -storepass "$STORE_PASSWORD" -alias upload \
             | grep -E '^\s*SHA256:' | head -n 1 | sed -E 's/.*SHA256:\s*//' | tr -d ':' | tr '[:upper:]' '[:lower:]')
@@ -141,7 +155,7 @@ jobs:
         run: |
           gradle :app:assembleRelease :app:bundleRelease --stacktrace
 
-      - name: Verify, Package & Generate Official release-manifest.json
+      - name: Verify APK Signature, Package Identity & Generate release-manifest.json
         env:
           RELEASE_LABEL: ${{ steps.version.outputs.release_label }}
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
@@ -158,6 +172,14 @@ jobs:
             echo "::error::Expected signed release artifacts were not produced."
             exit 1
           fi
+
+          # Cryptographically verify the APK signature and verify package/version metadata
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK_SRC"
+          BADGING=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK_SRC" | head -n 3)
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "name='${APP_ID}'"
+          echo "$BADGING" | grep -q "versionCode='${VERSION_CODE}'"
+          echo "$BADGING" | grep -q "versionName='${VERSION_NAME}'"
 
           export OUT_DIR="$RUNNER_TEMP/release-artifacts"
           mkdir -p "$OUT_DIR"
@@ -237,11 +259,13 @@ jobs:
             ${{ runner.temp }}/release-artifacts/SHA256SUMS.txt
           retention-days: 90
 
-      - name: Publish GitHub Release on Version Tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Upload Signed APK & Assets to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.publish_to_release != 'false')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.version.outputs.release_label }}
           generate_release_notes: true
+          make_latest: true
           files: |
             ${{ runner.temp }}/release-artifacts/SPENDLY-${{ steps.version.outputs.release_label }}-release.apk
             ${{ runner.temp }}/release-artifacts/SPENDLY-${{ steps.version.outputs.release_label }}-release.aab
