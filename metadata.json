@@ -1,0 +1,6 @@
+{
+  "name": "SPENDLY",
+  "description": "Offline-first personal and family expense manager built with Kotlin, Jetpack Compose, and Room Database.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

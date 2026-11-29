@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="spendly_bg">#050B12</color>
+    <color name="spendly_card">#101C29</color>
+    <color name="spendly_primary_green">#00D68F</color>
+    <color name="spendly_mint_green">#63F58A</color>
+    <color name="spendly_secondary_text">#A7B2C2</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

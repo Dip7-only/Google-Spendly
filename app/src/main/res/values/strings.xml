@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">SPENDLY</string>
+    <string name="notification_listener_label">Spendly Auto-Track</string>
+    <string name="widget_description">Live balance, monthly income, and expenses at a glance.</string>
+</resources>

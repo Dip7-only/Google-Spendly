@@ -1,0 +1,180 @@
+name: Release SPENDLY (Signed APK & Play Store AAB)
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Version label for artifacts (e.g. v4.0.0, v4.1.0, v5.0.0)'
+        required: true
+        default: 'v4.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release-android:
+    name: Build Signed Production APK & AAB
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Gradle version metadata & tag alignment
+        id: version
+        run: |
+          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          APP_ID=$(grep -E 'applicationId\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+
+          echo "Detected applicationId=$APP_ID versionName=$VERSION_NAME versionCode=$VERSION_CODE"
+
+          if [ "$APP_ID" != "com.aistudio.spendly.kpxmvr" ]; then
+            echo "::error::applicationId changed from com.aistudio.spendly.kpxmvr! Changing it breaks existing installations."
+            exit 1
+          fi
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF#refs/tags/}"
+            if [ "$TAG_NAME" != "v${VERSION_NAME}" ]; then
+              echo "::error::Git tag ($TAG_NAME) does not match versionName (v${VERSION_NAME}) in app/build.gradle.kts."
+              exit 1
+            fi
+            RELEASE_LABEL="$TAG_NAME"
+          else
+            RELEASE_LABEL="${{ github.event.inputs.release_tag }}"
+            if [ -z "$RELEASE_LABEL" ]; then
+              RELEASE_LABEL="v${VERSION_NAME}"
+            fi
+          fi
+
+          echo "release_label=$RELEASE_LABEL" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Validate required signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing required GitHub Secrets: KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD."
+            echo "Configure them in GitHub -> Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Restore debug keystore from base64 (for debug unit test task)
+        run: |
+          if [ -f "debug.keystore.base64" ] && [ ! -f "debug.keystore" ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+
+      - name: Decode upload keystore into runner temp directory
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/spendly-upload-key.jks"
+          chmod 600 "$RUNNER_TEMP/spendly-upload-key.jks"
+          keytool -list -keystore "$RUNNER_TEMP/spendly-upload-key.jks" -storepass "$STORE_PASSWORD" -alias upload > /dev/null
+
+      - name: Write transient .env from GitHub Secrets (if configured)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          cat <<EOF > .env
+          SUPABASE_URL=${SUPABASE_URL:-SUPABASE_URL_PLACEHOLDER}
+          SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-SUPABASE_ANON_KEY_PLACEHOLDER}
+          GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID:-GOOGLE_WEB_CLIENT_ID_PLACEHOLDER}
+          EOF
+          chmod 600 .env
+
+      - name: Run SPENDLY JVM Unit Tests
+        run: >
+          gradle :app:testDebugUnitTest
+          --tests "com.example.Spendly40SecurityAndSyncTest"
+          --tests "com.example.Spendly30DomainTest"
+          --tests "com.example.SpendlyDomainTest"
+          --tests "com.example.SpendlyAiDomainTest"
+          --tests "com.example.SpendlyMonthlyRecapTest"
+          --tests "com.example.ExampleUnitTest"
+          --stacktrace
+
+      - name: Build Signed Production APK & Play Store AAB
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/spendly-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          gradle :app:assembleRelease :app:bundleRelease --stacktrace
+
+      - name: Verify & Package Signed Release Outputs
+        env:
+          RELEASE_LABEL: ${{ steps.version.outputs.release_label }}
+        run: |
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          AAB_SRC="app/build/outputs/bundle/release/app-release.aab"
+          if [ ! -f "$APK_SRC" ] || [ ! -f "$AAB_SRC" ]; then
+            echo "::error::Expected signed release artifacts were not produced."
+            exit 1
+          fi
+
+          OUT_DIR="$RUNNER_TEMP/release-artifacts"
+          mkdir -p "$OUT_DIR"
+          cp "$APK_SRC" "$OUT_DIR/SPENDLY-${RELEASE_LABEL}-release.apk"
+          cp "$AAB_SRC" "$OUT_DIR/SPENDLY-${RELEASE_LABEL}-release.aab"
+          (cd "$OUT_DIR" && sha256sum "SPENDLY-${RELEASE_LABEL}-release.apk" "SPENDLY-${RELEASE_LABEL}-release.aab" > SHA256SUMS.txt)
+          ls -lh "$OUT_DIR"
+
+      - name: Upload Signed Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: spendly-${{ steps.version.outputs.release_label }}-release-apk
+          path: |
+            ${{ runner.temp }}/release-artifacts/SPENDLY-${{ steps.version.outputs.release_label }}-release.apk
+            ${{ runner.temp }}/release-artifacts/SHA256SUMS.txt
+          retention-days: 90
+
+      - name: Upload Signed Play Store AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: spendly-${{ steps.version.outputs.release_label }}-release-aab
+          path: |
+            ${{ runner.temp }}/release-artifacts/SPENDLY-${{ steps.version.outputs.release_label }}-release.aab
+            ${{ runner.temp }}/release-artifacts/SHA256SUMS.txt
+          retention-days: 90
+
+      - name: Publish GitHub Release on Version Tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            ${{ runner.temp }}/release-artifacts/SPENDLY-${{ steps.version.outputs.release_label }}-release.apk
+            ${{ runner.temp }}/release-artifacts/SPENDLY-${{ steps.version.outputs.release_label }}-release.aab
+            ${{ runner.temp }}/release-artifacts/SHA256SUMS.txt
+
+      - name: Clean up temporary secrets & keystores
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/spendly-upload-key.jks" .env debug.keystore

@@ -1,0 +1,49 @@
+# Gradle & Kotlin build caches
+.gradle/
+.kotlin/
+build/
+app/build/
+*/build/
+.build-outputs/
+.aistudio/
+
+# Android Studio / IntelliJ IDE files
+*.iml
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.idea/
+/captures
+.externalNativeBuild
+.cxx
+.DS_Store
+
+# Local environment & secret files (NEVER commit real secrets)
+local.properties
+/local.properties
+.env
+.env.*
+!.env.example
+
+# Signing keystores, private keys & signing credentials (NEVER commit!)
+debug.keystore
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+keystore.properties
+signing.properties
+upload-key*
+my-upload-key*
+
+# Compiled Android binaries & exported archives
+*.apk
+*.aab
+*.apks
+*.zip
