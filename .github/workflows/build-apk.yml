@@ -39,9 +39,20 @@ jobs:
             base64 -d debug.keystore.base64 > debug.keystore
           fi
 
+      - name: Write transient .env for CI build metadata
+        run: |
+          cat <<EOF > .env
+          SUPABASE_URL=SUPABASE_URL_PLACEHOLDER
+          SUPABASE_ANON_KEY=SUPABASE_ANON_KEY_PLACEHOLDER
+          GOOGLE_WEB_CLIENT_ID=GOOGLE_WEB_CLIENT_ID_PLACEHOLDER
+          GITHUB_RELEASE_REPO=${GITHUB_REPOSITORY}
+          EOF
+          chmod 600 .env
+
       - name: Run SPENDLY JVM Unit Tests
         run: >
           gradle :app:testDebugUnitTest
+          --tests "com.example.Spendly40ReleaseUpdateTest"
           --tests "com.example.Spendly40SecurityAndSyncTest"
           --tests "com.example.Spendly30DomainTest"
           --tests "com.example.SpendlyDomainTest"
@@ -68,3 +79,7 @@ jobs:
           name: spendly-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Clean up transient CI files
+        if: always()
+        run: rm -f .env debug.keystore

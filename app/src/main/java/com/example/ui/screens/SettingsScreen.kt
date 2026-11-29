@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.AlertDialog
@@ -109,6 +110,8 @@ fun SettingsScreen(
     onOpenBackupRestore: () -> Unit = {},
     onOpenSecuritySettings: () -> Unit = {},
     onOpenPermissionManager: () -> Unit = {},
+    onOpenAppUpdates: () -> Unit = {},
+    appUpdateSubtitle: String = "v4.0.0 • Check official GitHub Releases",
     onSetCurrency: (CurrencyOption) -> Unit,
     onSetTheme: (ThemePreference) -> Unit,
     onSetAppLanguage: (AppLanguage) -> Unit = {},
@@ -406,6 +409,14 @@ fun SettingsScreen(
                         subtitle = "Inspect real Android permission statuses & privacy guarantees",
                         onClick = onOpenPermissionManager,
                         testTag = "setting_permission_manager"
+                    )
+                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
+                    SettingsActionRow(
+                        icon = Icons.Rounded.SystemUpdate,
+                        title = "App Updates",
+                        subtitle = appUpdateSubtitle,
+                        onClick = onOpenAppUpdates,
+                        testTag = "setting_app_updates"
                     )
                 }
             }

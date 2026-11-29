@@ -86,6 +86,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.data.ai.configureAppCheck
+import com.example.data.update.UpdateCheckState
 import com.example.domain.model.AiHubTab
 import com.example.domain.model.OnboardingStage
 import com.example.domain.model.TransactionRecord
@@ -95,6 +96,7 @@ import com.example.ui.components.SpendlySymbolBadge
 import com.example.ui.screens.AccountProfileScreen
 import com.example.ui.screens.AddEditTransactionSheet
 import com.example.ui.screens.AiAssistantScreen
+import com.example.ui.screens.AppUpdateScreen
 import com.example.ui.screens.AutoTrackInboxScreen
 import com.example.ui.screens.BackupPassphraseDialog
 import com.example.ui.screens.BackupRestoreScreen
@@ -123,6 +125,7 @@ import com.example.ui.theme.LocalSpendlyStrings
 import com.example.ui.theme.SpendlyBackground
 import com.example.ui.theme.SpendlyTheme
 import com.example.ui.theme.stringsForLanguage
+import com.example.ui.viewmodel.AppUpdateViewModel
 import com.example.ui.viewmodel.SpendlyAiViewModel
 import com.example.ui.viewmodel.SpendlyAuthSyncViewModel
 import com.example.ui.viewmodel.SpendlyMainViewModel
@@ -152,6 +155,7 @@ import java.util.Locale
 @Serializable object SyncStatusRoute
 @Serializable object BackupRestoreRoute
 @Serializable object SecuritySettingsRoute
+@Serializable object AppUpdateRoute
 @Serializable data class AiAssistantRoute(val initialTabName: String = AiHubTab.CHAT.name)
 
 private data class NavDestinationItem<T : Any>(
@@ -174,10 +178,12 @@ class MainActivity : FragmentActivity() {
             val viewModel: SpendlyMainViewModel = viewModel(factory = SpendlyMainViewModel.Factory)
             val aiViewModel: SpendlyAiViewModel = viewModel(factory = SpendlyAiViewModel.Factory)
             val authSyncViewModel: SpendlyAuthSyncViewModel = viewModel(factory = SpendlyAuthSyncViewModel.Factory)
+            val appUpdateViewModel: AppUpdateViewModel = viewModel(factory = AppUpdateViewModel.Factory)
             SpendlyRootApp(
                 viewModel = viewModel,
                 aiViewModel = aiViewModel,
                 authSyncViewModel = authSyncViewModel,
+                appUpdateViewModel = appUpdateViewModel,
                 oauthCallbackFlow = oauthCallbackFlow
             )
         }
@@ -202,11 +208,13 @@ fun SpendlyRootApp(
     viewModel: SpendlyMainViewModel,
     aiViewModel: SpendlyAiViewModel,
     authSyncViewModel: SpendlyAuthSyncViewModel,
+    appUpdateViewModel: AppUpdateViewModel,
     oauthCallbackFlow: SharedFlow<Uri>
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val aiState by aiViewModel.aiState.collectAsStateWithLifecycle()
     val authState by authSyncViewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by appUpdateViewModel.uiState.collectAsStateWithLifecycle()
     val isOnline by aiViewModel.isOnlineFlow.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -278,6 +286,12 @@ fun SpendlyRootApp(
 
     LaunchedEffect(authSyncViewModel) {
         authSyncViewModel.events.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    LaunchedEffect(appUpdateViewModel) {
+        appUpdateViewModel.events.collect { message ->
             snackbarHostState.showSnackbar(message)
         }
     }
@@ -691,6 +705,12 @@ fun SpendlyRootApp(
                             }
 
                             composable<SettingsRoute> {
+                                val updateSubtitle = when (val cs = updateState.checkState) {
+                                    is UpdateCheckState.UpdateAvailable -> "Update available: v${cs.release.versionName} • Tap to view release notes"
+                                    is UpdateCheckState.UpToDate -> "v${updateState.installedVersionName} • Up to date"
+                                    is UpdateCheckState.Checking -> "Checking official GitHub Releases..."
+                                    else -> "v${updateState.installedVersionName} • Check official GitHub Releases"
+                                }
                                 SettingsScreen(
                                     state = state,
                                     authState = authState,
@@ -699,6 +719,8 @@ fun SpendlyRootApp(
                                     onOpenBackupRestore = { navigateSubScreen(BackupRestoreRoute) },
                                     onOpenSecuritySettings = { navigateSubScreen(SecuritySettingsRoute) },
                                     onOpenPermissionManager = { navigateSubScreen(PermissionManagerRoute) },
+                                    onOpenAppUpdates = { navigateSubScreen(AppUpdateRoute) },
+                                    appUpdateSubtitle = updateSubtitle,
                                     onSetCurrency = viewModel::setCurrency,
                                     onSetTheme = viewModel::setTheme,
                                     onSetAppLanguage = viewModel::setAppLanguage,
@@ -884,6 +906,15 @@ fun SpendlyRootApp(
                                     onSelectAutoLockTimeout = authSyncViewModel::setAutoLockTimeout,
                                     onToggleSecureScreen = viewModel::setSecureScreenEnabled,
                                     onLockNow = authSyncViewModel::lockManually
+                                )
+                            }
+
+                            composable<AppUpdateRoute> {
+                                AppUpdateScreen(
+                                    uiState = updateState,
+                                    onBack = { navController.popBackStack() },
+                                    onCheckForUpdates = appUpdateViewModel::checkForUpdates,
+                                    onOpenOfficialDownload = appUpdateViewModel::openOfficialDownload
                                 )
                             }
 

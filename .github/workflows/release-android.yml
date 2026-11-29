@@ -1,4 +1,4 @@
-name: Release SPENDLY (Signed APK & Play Store AAB)
+name: Release SPENDLY (Signed APK, Play Store AAB & Update Manifest)
 
 on:
   push:
@@ -10,30 +10,38 @@ on:
         description: 'Version label for artifacts (e.g. v4.0.0, v4.1.0, v5.0.0)'
         required: true
         default: 'v4.0.0'
+      release_notes:
+        description: 'Optional release summary shown inside SPENDLY update dialog'
+        required: false
+        default: 'Official signed SPENDLY production release with full data preservation.'
 
 permissions:
   contents: write
 
 jobs:
   release-android:
-    name: Build Signed Production APK & AAB
+    name: Build Signed Production APK, AAB & Release Manifest
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Verify Gradle version metadata & tag alignment
         id: version
         run: |
           VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
           VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          MIN_SDK=$(grep -E 'minSdk\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          TARGET_SDK=$(grep -E 'targetSdk\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
           APP_ID=$(grep -E 'applicationId\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
 
-          echo "Detected applicationId=$APP_ID versionName=$VERSION_NAME versionCode=$VERSION_CODE"
+          echo "Detected applicationId=$APP_ID versionName=$VERSION_NAME versionCode=$VERSION_CODE minSdk=$MIN_SDK targetSdk=$TARGET_SDK"
 
           if [ "$APP_ID" != "com.aistudio.spendly.kpxmvr" ]; then
-            echo "::error::applicationId changed from com.aistudio.spendly.kpxmvr! Changing it breaks existing installations."
+            echo "::error::applicationId changed from com.aistudio.spendly.kpxmvr! Changing it breaks existing installations and user data upgrades."
             exit 1
           fi
 
@@ -54,6 +62,9 @@ jobs:
           echo "release_label=$RELEASE_LABEL" >> "$GITHUB_OUTPUT"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "min_sdk=$MIN_SDK" >> "$GITHUB_OUTPUT"
+          echo "target_sdk=$TARGET_SDK" >> "$GITHUB_OUTPUT"
+          echo "app_id=$APP_ID" >> "$GITHUB_OUTPUT"
 
       - name: Validate required signing secrets
         env:
@@ -87,16 +98,23 @@ jobs:
             base64 -d debug.keystore.base64 > debug.keystore
           fi
 
-      - name: Decode upload keystore into runner temp directory
+      - name: Decode upload keystore & extract public signing certificate SHA-256
+        id: keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/spendly-upload-key.jks"
           chmod 600 "$RUNNER_TEMP/spendly-upload-key.jks"
-          keytool -list -keystore "$RUNNER_TEMP/spendly-upload-key.jks" -storepass "$STORE_PASSWORD" -alias upload > /dev/null
+          CERT_SHA256=$(keytool -list -v -keystore "$RUNNER_TEMP/spendly-upload-key.jks" -storepass "$STORE_PASSWORD" -alias upload \
+            | grep -E '^\s*SHA256:' | head -n 1 | sed -E 's/.*SHA256:\s*//' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          if [ -z "$CERT_SHA256" ]; then
+            echo "::error::Could not read alias 'upload' from KEYSTORE_BASE64. Ensure your keystore alias is 'upload'."
+            exit 1
+          fi
+          echo "cert_sha256=$CERT_SHA256" >> "$GITHUB_OUTPUT"
 
-      - name: Write transient .env from GitHub Secrets (if configured)
+      - name: Write transient .env from GitHub Secrets & repository identity
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -106,12 +124,14 @@ jobs:
           SUPABASE_URL=${SUPABASE_URL:-SUPABASE_URL_PLACEHOLDER}
           SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-SUPABASE_ANON_KEY_PLACEHOLDER}
           GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID:-GOOGLE_WEB_CLIENT_ID_PLACEHOLDER}
+          GITHUB_RELEASE_REPO=${GITHUB_REPOSITORY}
           EOF
           chmod 600 .env
 
       - name: Run SPENDLY JVM Unit Tests
         run: >
           gradle :app:testDebugUnitTest
+          --tests "com.example.Spendly40ReleaseUpdateTest"
           --tests "com.example.Spendly40SecurityAndSyncTest"
           --tests "com.example.Spendly30DomainTest"
           --tests "com.example.SpendlyDomainTest"
@@ -128,9 +148,16 @@ jobs:
         run: |
           gradle :app:assembleRelease :app:bundleRelease --stacktrace
 
-      - name: Verify & Package Signed Release Outputs
+      - name: Verify, Package & Generate Official release-manifest.json
         env:
           RELEASE_LABEL: ${{ steps.version.outputs.release_label }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          MIN_SDK: ${{ steps.version.outputs.min_sdk }}
+          TARGET_SDK: ${{ steps.version.outputs.target_sdk }}
+          APP_ID: ${{ steps.version.outputs.app_id }}
+          CERT_SHA256: ${{ steps.keystore.outputs.cert_sha256 }}
+          CUSTOM_NOTES: ${{ github.event.inputs.release_notes }}
         run: |
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
           AAB_SRC="app/build/outputs/bundle/release/app-release.aab"
@@ -139,19 +166,72 @@ jobs:
             exit 1
           fi
 
-          OUT_DIR="$RUNNER_TEMP/release-artifacts"
+          export OUT_DIR="$RUNNER_TEMP/release-artifacts"
           mkdir -p "$OUT_DIR"
-          cp "$APK_SRC" "$OUT_DIR/SPENDLY-${RELEASE_LABEL}-release.apk"
-          cp "$AAB_SRC" "$OUT_DIR/SPENDLY-${RELEASE_LABEL}-release.aab"
-          (cd "$OUT_DIR" && sha256sum "SPENDLY-${RELEASE_LABEL}-release.apk" "SPENDLY-${RELEASE_LABEL}-release.aab" > SHA256SUMS.txt)
+          export APK_NAME="SPENDLY-${RELEASE_LABEL}-release.apk"
+          export AAB_NAME="SPENDLY-${RELEASE_LABEL}-release.aab"
+          cp "$APK_SRC" "$OUT_DIR/$APK_NAME"
+          cp "$AAB_SRC" "$OUT_DIR/$AAB_NAME"
+
+          export APK_SHA256=$(sha256sum "$OUT_DIR/$APK_NAME" | awk '{print $1}')
+          export AAB_SHA256=$(sha256sum "$OUT_DIR/$AAB_NAME" | awk '{print $1}')
+          export APK_BYTES=$(stat -c%s "$OUT_DIR/$APK_NAME")
+          export PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          (cd "$OUT_DIR" && sha256sum "$APK_NAME" "$AAB_NAME" > SHA256SUMS.txt)
+
+          python3 - <<'PY'
+          import json, os, subprocess
+
+          release_notes = os.environ.get("CUSTOM_NOTES", "").strip()
+          if not release_notes:
+              try:
+                  prev_tag = subprocess.check_output(
+                      ["git", "describe", "--tags", "--abbrev=0", "HEAD^"],
+                      stderr=subprocess.DEVNULL
+                  ).decode().strip()
+                  log_range = f"{prev_tag}..HEAD"
+              except Exception:
+                  log_range = "-n 10"
+              try:
+                  cmd = ["git", "log", "--pretty=format:- %s"] + (log_range.split() if log_range.startswith("-") else [log_range])
+                  release_notes = subprocess.check_output(cmd).decode().strip()
+              except Exception:
+                  release_notes = "Official SPENDLY production release."
+
+          manifest = {
+              "schemaVersion": 1,
+              "applicationId": os.environ["APP_ID"],
+              "versionName": os.environ["VERSION_NAME"],
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "minSdk": int(os.environ["MIN_SDK"]),
+              "targetSdk": int(os.environ["TARGET_SDK"]),
+              "tagName": os.environ["RELEASE_LABEL"],
+              "publishedAt": os.environ["PUBLISHED_AT"],
+              "apkFileName": os.environ["APK_NAME"],
+              "apkSha256": os.environ["APK_SHA256"],
+              "apkSizeBytes": int(os.environ["APK_BYTES"]),
+              "aabFileName": os.environ["AAB_NAME"],
+              "aabSha256": os.environ["AAB_SHA256"],
+              "signingCertSha256": os.environ["CERT_SHA256"],
+              "releaseNotes": release_notes or "Official SPENDLY production release."
+          }
+
+          out_path = os.path.join(os.environ["OUT_DIR"], "release-manifest.json")
+          with open(out_path, "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+          print(json.dumps(manifest, indent=2))
+          PY
+
           ls -lh "$OUT_DIR"
 
-      - name: Upload Signed Release APK Artifact
+      - name: Upload Signed Release APK & Manifest Artifact
         uses: actions/upload-artifact@v4
         with:
           name: spendly-${{ steps.version.outputs.release_label }}-release-apk
           path: |
             ${{ runner.temp }}/release-artifacts/SPENDLY-${{ steps.version.outputs.release_label }}-release.apk
+            ${{ runner.temp }}/release-artifacts/release-manifest.json
             ${{ runner.temp }}/release-artifacts/SHA256SUMS.txt
           retention-days: 90
 
@@ -172,6 +252,7 @@ jobs:
           files: |
             ${{ runner.temp }}/release-artifacts/SPENDLY-${{ steps.version.outputs.release_label }}-release.apk
             ${{ runner.temp }}/release-artifacts/SPENDLY-${{ steps.version.outputs.release_label }}-release.aab
+            ${{ runner.temp }}/release-artifacts/release-manifest.json
             ${{ runner.temp }}/release-artifacts/SHA256SUMS.txt
 
       - name: Clean up temporary secrets & keystores
