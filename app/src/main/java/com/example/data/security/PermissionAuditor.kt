@@ -62,7 +62,7 @@ object PermissionAuditor {
                 status = if (listenerEnabled) PermissionGrantStatus.GRANTED else PermissionGrantStatus.DENIED,
                 isRuntimeRequestable = false,
                 isOptional = true,
-                policyNote = "SPENDLY 4.0.1 does NOT request READ_SMS or RECEIVE_SMS to protect your privacy and comply with Google Play policy."
+                policyNote = "SPENDLY ${com.example.BuildConfig.VERSION_NAME} does NOT request READ_SMS or RECEIVE_SMS to protect your privacy and comply with Google Play policy."
             ),
             PermissionAuditItem(
                 key = ManagedPermissionKey.FINGERPRINT_HARDWARE,

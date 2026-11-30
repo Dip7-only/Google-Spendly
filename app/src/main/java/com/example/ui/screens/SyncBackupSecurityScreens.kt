@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockClock
 import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
@@ -212,7 +211,6 @@ fun SecuritySettingsScreen(
     onToggleFingerprint: (Boolean) -> Unit,
     onToggleAutoLockOnBackground: (Boolean) -> Unit,
     onSelectAutoLockTimeout: (AutoLockTimeout) -> Unit,
-    onToggleSecureScreen: (Boolean) -> Unit,
     onLockNow: () -> Unit
 ) {
     val spendlyColors = LocalSpendlyColors.current
@@ -394,34 +392,8 @@ fun SecuritySettingsScreen(
                     }
                 }
 
-                HorizontalDivider(
-                    color = spendlyColors.cardBorder.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(vertical = 12.dp)
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.Shield, contentDescription = null, tint = spendlyColors.primaryGreen)
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Privacy Screen (FLAG_SECURE)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            text = "Hides financial data in Recent Apps switcher and blocks screenshots",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = settings.secureScreenEnabled,
-                        onCheckedChange = onToggleSecureScreen,
-                        modifier = Modifier.testTag("security_flag_secure_switch")
-                    )
-                }
-
                 if (settings.pinLockEnabled) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
                     SpendlyGradientButton(
                         text = "Lock Spendly Now",
                         onClick = onLockNow,

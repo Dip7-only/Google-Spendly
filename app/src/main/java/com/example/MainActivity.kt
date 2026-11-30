@@ -153,6 +153,8 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
         enableEdgeToEdge()
+        // Ensure standard Android screenshots work across all screens and dialogs
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
             val viewModel: SpendlyMainViewModel = viewModel(factory = SpendlyMainViewModel.Factory)
             val aiViewModel: SpendlyAiViewModel = viewModel(factory = SpendlyAiViewModel.Factory)
@@ -186,19 +188,6 @@ fun SpendlyRootApp(
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-
-    // Apply or clear FLAG_SECURE when user toggles Privacy Screen
-    LaunchedEffect(state.settings.secureScreenEnabled) {
-        val window = context.findFragmentActivity()?.window ?: return@LaunchedEffect
-        if (state.settings.secureScreenEnabled) {
-            window.setFlags(
-                WindowManager.LayoutParams.FLAG_SECURE,
-                WindowManager.LayoutParams.FLAG_SECURE
-            )
-        } else {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
-    }
 
     // Optional Auto-Lock on background/foreground (active only if user manually enabled PIN Lock & Auto-Lock)
     DisposableEffect(lifecycleOwner) {
@@ -622,7 +611,6 @@ fun SpendlyRootApp(
                                     onDisablePin = viewModel::disablePin,
                                     onSetBiometricEnabled = securityViewModel::setFingerprintEnabled,
                                     onSetAutoLockOnBackground = securityViewModel::setAutoLockOnBackground,
-                                    onSetSecureScreenEnabled = viewModel::setSecureScreenEnabled,
                                     onLockNow = securityViewModel::lockManually,
                                     onSetAutoBackupEnabled = viewModel::setAutoBackupEnabled,
                                     onTriggerAutoBackupNow = viewModel::triggerAutoBackupNow,
@@ -742,7 +730,6 @@ fun SpendlyRootApp(
                                     onToggleFingerprint = securityViewModel::setFingerprintEnabled,
                                     onToggleAutoLockOnBackground = securityViewModel::setAutoLockOnBackground,
                                     onSelectAutoLockTimeout = securityViewModel::setAutoLockTimeout,
-                                    onToggleSecureScreen = viewModel::setSecureScreenEnabled,
                                     onLockNow = securityViewModel::lockManually
                                 )
                             }

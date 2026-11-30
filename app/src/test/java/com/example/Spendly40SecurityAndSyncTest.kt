@@ -20,6 +20,7 @@ class Spendly40SecurityAndSyncTest {
         assertFalse("PIN lock must be OFF by default in SPENDLY 4.0.1", defaults.pinLockEnabled)
         assertFalse("Fingerprint lock must be OFF by default in SPENDLY 4.0.1", defaults.biometricEnabled)
         assertFalse("Background auto-lock must be OFF by default in SPENDLY 4.0.1", defaults.autoLockOnBackground)
+        assertFalse("Screenshot blocking must be OFF so screenshots work normally", defaults.secureScreenEnabled)
     }
 
     @Test

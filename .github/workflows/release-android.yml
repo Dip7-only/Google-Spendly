@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Version tag / existing GitHub Release to attach APK to (e.g. v4.0.1)'
+        description: 'Version tag / existing GitHub Release to attach APK to (e.g. v4.0.2)'
         required: true
-        default: 'v4.0.1'
+        default: 'v4.0.2'
       publish_to_release:
         description: 'Upload signed APK, AAB & release-manifest.json to the GitHub Release'
         required: false
@@ -18,7 +18,7 @@ on:
       release_notes:
         description: 'Optional release summary shown inside SPENDLY update dialog'
         required: false
-        default: 'SPENDLY 4.0.1 — Direct Dashboard access without login, optional App Lock (OFF by default), full data preservation.'
+        default: 'SPENDLY 4.0.2 — Enabled normal Android screenshot capture across all screens while preserving 6-digit PIN, Fingerprint-only unlock, Auto-Lock, and all user data.'
 
 permissions:
   contents: write

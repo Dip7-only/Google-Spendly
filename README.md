@@ -7,7 +7,7 @@
 | **Platform** | Native Android (Kotlin / Jetpack Compose) |
 | **Application ID (Package Name)** | `com.aistudio.spendly.kpxmvr` *(NEVER change across future releases)* |
 | **Namespace** | `com.example` |
-| **Current Version** | `4.0.0` (`versionCode = 4`) |
+| **Current Version** | `4.0.2` (`versionCode = 6`) |
 | **Min / Target / Compile SDK** | `26` / `36` / `36.1` |
 | **Gradle / Java Toolchain** | Gradle `9.3.1`, JDK `17` |
 

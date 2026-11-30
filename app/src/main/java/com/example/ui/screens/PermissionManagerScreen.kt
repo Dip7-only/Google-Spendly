@@ -140,7 +140,7 @@ fun PermissionManagerScreen(
                         Text("SMS, Camera & Storage Privacy Guarantee", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "SPENDLY 4.0.1 does NOT request READ_SMS, RECEIVE_SMS, READ_EXTERNAL_STORAGE, CAMERA, or Face Recognition permissions. Receipt photos use the zero-permission Android Photo Picker, and Auto-Track uses opt-in Notification Access or manual paste.",
+                            "SPENDLY ${com.example.BuildConfig.VERSION_NAME} does NOT request READ_SMS, RECEIVE_SMS, READ_EXTERNAL_STORAGE, CAMERA, or Face Recognition permissions. Receipt photos use the zero-permission Android Photo Picker, and Auto-Track uses opt-in Notification Access or manual paste.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

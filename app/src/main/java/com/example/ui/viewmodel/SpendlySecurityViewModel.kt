@@ -302,7 +302,7 @@ class SpendlySecurityViewModel(
         SecurityCheckItem(
             title = "Direct Local-First Access (No Account Required)",
             passed = true,
-            detail = "SPENDLY 4.0.1 opens directly to your Dashboard with zero login, zero registration, and zero third-party account tracking."
+            detail = "SPENDLY ${com.example.BuildConfig.VERSION_NAME} opens directly to your Dashboard with zero login, zero registration, and zero third-party account tracking."
         ),
         SecurityCheckItem(
             title = "Android Keystore Hardware-Backed Encryption",
@@ -328,13 +328,9 @@ class SpendlySecurityViewModel(
             }
         ),
         SecurityCheckItem(
-            title = "Privacy Screen (FLAG_SECURE)",
-            passed = settings.secureScreenEnabled,
-            detail = if (settings.secureScreenEnabled) {
-                "Screenshots and Recents preview thumbnails are blocked."
-            } else {
-                "Disabled — screenshots and app-switcher previews are permitted."
-            }
+            title = "Masked PIN & Passphrase Inputs",
+            passed = true,
+            detail = "PIN digits and encrypted backup passphrases are always masked in the UI while standard Android screenshots remain enabled."
         ),
         SecurityCheckItem(
             title = "Zero Invasive Permissions & HTTPS-Only",

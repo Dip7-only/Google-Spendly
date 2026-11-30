@@ -621,7 +621,7 @@ fun AboutSpendlyDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Version 4.0.1 — Private, Direct-Access Personal & Family Finance Ecosystem",
+                    text = "Version ${com.example.BuildConfig.VERSION_NAME} — Private, Direct-Access Personal & Family Finance Ecosystem",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = spendlyColors.mintGreen
@@ -637,7 +637,7 @@ fun AboutSpendlyDialog(onDismiss: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "• Optional On-Device Security: Optional 6-digit PIN (PBKDF2 120k + Android Keystore AES-256-GCM), strict Fingerprint-only BiometricPrompt (Face Unlock excluded), configurable auto-lock timeout, and FLAG_SECURE privacy screen — all OFF by default unless you enable them.",
+                    text = "• Optional On-Device Security: Optional 6-digit PIN (PBKDF2 120k + Android Keystore AES-256-GCM), strict Fingerprint-only BiometricPrompt (Face Unlock excluded), and configurable auto-lock timeout — all OFF by default unless you enable them.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

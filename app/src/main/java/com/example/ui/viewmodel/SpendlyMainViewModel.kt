@@ -1208,13 +1208,6 @@ class SpendlyMainViewModel(
         viewModelScope.launch { repository.setAutoLockOnBackground(enabled) }
     }
 
-    fun setSecureScreenEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            repository.setSecureScreenEnabled(enabled)
-            _messages.tryEmit(if (enabled) "Privacy screen enabled (screenshots blocked)" else "Privacy screen disabled")
-        }
-    }
-
     fun setAutoBackupEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.setAutoBackupEnabled(enabled)

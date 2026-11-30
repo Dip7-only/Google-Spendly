@@ -104,7 +104,7 @@ fun SettingsScreen(
     onOpenSecuritySettings: () -> Unit = {},
     onOpenPermissionManager: () -> Unit = {},
     onOpenAppUpdates: () -> Unit = {},
-    appUpdateSubtitle: String = "v4.0.1 • Check official GitHub Releases",
+    appUpdateSubtitle: String = "v${com.example.BuildConfig.VERSION_NAME} • Check official GitHub Releases",
     onSetCurrency: (CurrencyOption) -> Unit,
     onSetTheme: (ThemePreference) -> Unit,
     onSetAppLanguage: (AppLanguage) -> Unit = {},
@@ -127,7 +127,6 @@ fun SettingsScreen(
     onDisablePin: () -> Unit,
     onSetBiometricEnabled: (Boolean) -> Unit,
     onSetAutoLockOnBackground: (Boolean) -> Unit = {},
-    onSetSecureScreenEnabled: (Boolean) -> Unit = {},
     onLockNow: () -> Unit,
     onSetAutoBackupEnabled: (Boolean) -> Unit = {},
     onTriggerAutoBackupNow: () -> Unit = {},
@@ -349,7 +348,7 @@ fun SettingsScreen(
                 }
             }
 
-            // SPENDLY 4.0.1 Backup, Security, Permissions & Updates Hub
+            // SPENDLY 4.0.2 Backup, Security, Permissions & Updates Hub
             item {
                 SettingsSectionCard(title = "Backup, Security & Updates") {
                     SettingsActionRow(
@@ -605,30 +604,6 @@ fun SettingsScreen(
                             )
                         }
                     }
-
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Shield, contentDescription = null, tint = spendlyColors.goldAccent)
-                        Spacer(Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Privacy Screen (Block Screenshots)", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                text = "Hides balances in app switcher and blocks screen capture",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = settings.secureScreenEnabled,
-                            onCheckedChange = onSetSecureScreenEnabled,
-                            modifier = Modifier.testTag("setting_secure_screen_switch")
-                        )
-                    }
                 }
             }
 
@@ -815,7 +790,7 @@ fun SettingsScreen(
                     SettingsActionRow(
                         icon = Icons.Rounded.Info,
                         title = "About Spendly",
-                        subtitle = "v4.0.1 • Track • Plan • Save • Private On-Device Finance Ecosystem",
+                        subtitle = "v${com.example.BuildConfig.VERSION_NAME} • Track • Plan • Save • Private On-Device Finance Ecosystem",
                         onClick = { showAboutDialog = true }
                     )
                     HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
