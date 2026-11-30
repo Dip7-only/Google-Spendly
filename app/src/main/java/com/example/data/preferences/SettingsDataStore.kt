@@ -50,7 +50,11 @@ data class AppSettings(
     val aiConsentGranted: Boolean = false,
     val aiLanguage: AiLanguage = AiLanguage.AUTO,
     val autoTrackingEnabled: Boolean = false,
-    val autoApproveHighConfidence: Boolean = false
+    val autoApproveHighConfidence: Boolean = false,
+    val privacyPolicyAcceptedVersion: String = "",
+    val privacyPolicyAcceptedAtMillis: Long = 0L,
+    val lastBackupStatus: String = "",
+    val lastBackupMessage: String = ""
 )
 
 class SettingsDataStore(
@@ -95,6 +99,10 @@ class SettingsDataStore(
         val AUTO_TRACKING_ENABLED = booleanPreferencesKey("auto_tracking_enabled")
         val AUTO_APPROVE_HIGH_CONF = booleanPreferencesKey("auto_approve_high_confidence")
         val SENT_ALERT_KEYS = stringSetPreferencesKey("sent_alert_keys")
+        val PRIVACY_POLICY_VERSION = stringPreferencesKey("privacy_policy_accepted_version")
+        val PRIVACY_POLICY_ACCEPTED_AT = longPreferencesKey("privacy_policy_accepted_at")
+        val LAST_BACKUP_STATUS = stringPreferencesKey("last_backup_status")
+        val LAST_BACKUP_MESSAGE = stringPreferencesKey("last_backup_message")
     }
 
     val settingsFlow: Flow<AppSettings> = context.spendlyDataStore.data.map { prefs ->
@@ -133,7 +141,11 @@ class SettingsDataStore(
             aiConsentGranted = prefs[Keys.AI_CONSENT_GRANTED] ?: false,
             aiLanguage = AiLanguage.fromString(prefs[Keys.AI_LANGUAGE] ?: AiLanguage.AUTO.name),
             autoTrackingEnabled = prefs[Keys.AUTO_TRACKING_ENABLED] ?: false,
-            autoApproveHighConfidence = prefs[Keys.AUTO_APPROVE_HIGH_CONF] ?: false
+            autoApproveHighConfidence = prefs[Keys.AUTO_APPROVE_HIGH_CONF] ?: false,
+            privacyPolicyAcceptedVersion = prefs[Keys.PRIVACY_POLICY_VERSION].orEmpty(),
+            privacyPolicyAcceptedAtMillis = prefs[Keys.PRIVACY_POLICY_ACCEPTED_AT] ?: 0L,
+            lastBackupStatus = prefs[Keys.LAST_BACKUP_STATUS].orEmpty(),
+            lastBackupMessage = prefs[Keys.LAST_BACKUP_MESSAGE].orEmpty()
         )
     }
 
@@ -294,6 +306,36 @@ class SettingsDataStore(
             val current = prefs[Keys.SENT_ALERT_KEYS].orEmpty()
             val trimmed = if (current.size > 150) current.drop(50).toSet() else current
             prefs[Keys.SENT_ALERT_KEYS] = trimmed + key
+        }
+    }
+
+    suspend fun setPrivacyPolicyAccepted(version: String, acceptedAtMillis: Long = System.currentTimeMillis()) {
+        context.spendlyDataStore.edit { prefs ->
+            prefs[Keys.PRIVACY_POLICY_VERSION] = version
+            prefs[Keys.PRIVACY_POLICY_ACCEPTED_AT] = acceptedAtMillis
+        }
+    }
+
+    suspend fun clearPrivacyPolicyAcceptance() {
+        context.spendlyDataStore.edit { prefs ->
+            prefs.remove(Keys.PRIVACY_POLICY_VERSION)
+            prefs.remove(Keys.PRIVACY_POLICY_ACCEPTED_AT)
+        }
+    }
+
+    suspend fun recordBackupOutcome(
+        success: Boolean,
+        message: String,
+        timestampMillis: Long = System.currentTimeMillis()
+    ) {
+        context.spendlyDataStore.edit { prefs ->
+            if (success) {
+                prefs[Keys.LAST_BACKUP] = timestampMillis
+                prefs[Keys.LAST_BACKUP_STATUS] = "SUCCESS"
+            } else {
+                prefs[Keys.LAST_BACKUP_STATUS] = "FAILED"
+            }
+            prefs[Keys.LAST_BACKUP_MESSAGE] = message.take(200)
         }
     }
 }

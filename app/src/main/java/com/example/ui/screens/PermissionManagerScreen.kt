@@ -174,6 +174,18 @@ private fun PermissionStatusCard(
         ManagedPermissionKey.FINGERPRINT_HARDWARE -> Icons.Rounded.Fingerprint
     }
 
+    val requirementLabel = when (item.key) {
+        ManagedPermissionKey.INTERNET -> "Normal • Online Features Only"
+        ManagedPermissionKey.NOTIFICATIONS,
+        ManagedPermissionKey.NOTIFICATION_LISTENER,
+        ManagedPermissionKey.FINGERPRINT_HARDWARE -> "Optional"
+    }
+    val requirementColor = if (item.key == ManagedPermissionKey.INTERNET) {
+        spendlyColors.goldAccent
+    } else {
+        spendlyColors.mintGreen
+    }
+
     SpendlyCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -219,6 +231,21 @@ private fun PermissionStatusCard(
         }
 
         Spacer(Modifier.height(6.dp))
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = requirementColor.copy(alpha = 0.12f),
+            border = BorderStroke(1.dp, requirementColor.copy(alpha = 0.35f))
+        ) {
+            Text(
+                text = requirementLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = requirementColor,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
         Text(
             text = item.purpose,
             style = MaterialTheme.typography.bodySmall,
@@ -231,29 +258,28 @@ private fun PermissionStatusCard(
             color = spendlyColors.mintGreen
         )
 
-        if (item.status != PermissionGrantStatus.GRANTED &&
-            item.status != PermissionGrantStatus.NOT_REQUIRED &&
-            item.status != PermissionGrantStatus.UNAVAILABLE
-        ) {
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (item.isRuntimeRequestable) {
-                    Button(
-                        onClick = onRequestRuntime,
-                        modifier = Modifier.testTag("perm_request_${item.key.name.lowercase()}")
-                    ) {
-                        Text("Allow Permission")
-                    }
-                }
-                OutlinedButton(
-                    onClick = onOpenSettings,
-                    border = BorderStroke(1.dp, spendlyColors.cardBorder),
-                    modifier = Modifier.testTag("perm_settings_${item.key.name.lowercase()}")
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (item.isRuntimeRequestable &&
+                item.status != PermissionGrantStatus.GRANTED &&
+                item.status != PermissionGrantStatus.NOT_REQUIRED &&
+                item.status != PermissionGrantStatus.UNAVAILABLE
+            ) {
+                Button(
+                    onClick = onRequestRuntime,
+                    modifier = Modifier.testTag("perm_request_${item.key.name.lowercase()}")
                 ) {
-                    Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Open Settings")
+                    Text("Allow Permission")
                 }
+            }
+            OutlinedButton(
+                onClick = onOpenSettings,
+                border = BorderStroke(1.dp, spendlyColors.cardBorder),
+                modifier = Modifier.testTag("perm_settings_${item.key.name.lowercase()}")
+            ) {
+                Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Open Android Settings")
             }
         }
     }

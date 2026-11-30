@@ -11,6 +11,7 @@ import com.example.domain.model.AiSavingsCoachingResult
 import com.example.domain.model.AiSmartInsightsResult
 import com.example.domain.model.AiTransactionDraft
 import com.example.domain.model.AnalyticsReport
+import com.example.domain.model.Budget
 import com.example.domain.model.BudgetHistoryEntry
 import com.example.domain.model.CalendarDayOverview
 import com.example.domain.model.Category
@@ -93,6 +94,7 @@ data class SpendlyUiState(
     val pinLockoutUntilMillis: Long = 0L,
     val members: List<FamilyMember> = emptyList(),
     val categories: List<Category> = emptyList(),
+    val allBudgets: List<Budget> = emptyList(),
     val wallets: List<Wallet> = emptyList(),
     val walletBalances: List<WalletBalanceSummary> = emptyList(),
     val walletTransfers: List<WalletTransfer> = emptyList(),

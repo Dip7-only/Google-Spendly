@@ -1,10 +1,13 @@
 package com.example.domain.util
 
+import com.example.domain.model.Budget
 import com.example.domain.model.Category
 import com.example.domain.model.ParsedCsvRow
 import com.example.domain.model.PaymentMethod
 import com.example.domain.model.TransactionType
 import com.example.domain.model.TransactionWithDetails
+import java.time.YearMonth
+import kotlin.math.roundToInt
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -37,6 +40,70 @@ object CsvProcessor {
             val hash = escapeCsv(tx.importHash ?: computeFingerprint(tx.dateEpochDay, tx.type, tx.amountMinor, tx.paymentMethod, tx.note))
             sb.appendLine("$dateStr,${tx.type.name},$amountStr,$category,$method,$member,$note,$hash")
         }
+        return sb.toString()
+    }
+
+    fun exportIncomeTransactionsToCsv(transactions: List<TransactionWithDetails>): String =
+        exportTransactionsToCsv(transactions.filter { it.transaction.type == TransactionType.INCOME })
+
+    fun exportExpenseTransactionsToCsv(transactions: List<TransactionWithDetails>): String =
+        exportTransactionsToCsv(transactions.filter { it.transaction.type == TransactionType.EXPENSE })
+
+    fun exportCategoriesToCsv(
+        categories: List<Category>,
+        transactions: List<TransactionWithDetails>
+    ): String {
+        val sb = StringBuilder()
+        sb.appendLine("CategoryId,Name,Type,DefaultOrCustom,TransactionCount,TotalAmount")
+        val grouped = transactions.groupBy { it.transaction.categoryId }
+        categories.forEach { cat ->
+            val catTxs = grouped[cat.id].orEmpty()
+            val totalMinor = catTxs.sumOf { it.transaction.amountMinor }
+            val origin = if (cat.isDefault) "Default" else "Custom"
+            sb.appendLine(
+                "${cat.id},${escapeCsv(cat.name)},${cat.type.name},$origin,${catTxs.size},${MoneyFormatter.formatEditableAmount(totalMinor)}"
+            )
+        }
+        return sb.toString()
+    }
+
+    fun exportBudgetsToCsv(
+        budgets: List<Budget>,
+        categories: List<Category>,
+        transactions: List<TransactionWithDetails>
+    ): String {
+        val sb = StringBuilder()
+        sb.appendLine("Month,Scope,CategoryName,LimitAmount,SpentAmount,RemainingAmount,UtilizationPercent")
+        val categoryMap = categories.associateBy { it.id }
+        budgets.sortedWith(compareByDescending<Budget> { it.monthKey }.thenBy { it.categoryId ?: -1L })
+            .forEach { budget ->
+                val ym = runCatching { YearMonth.parse(budget.monthKey) }.getOrNull()
+                val spentMinor = if (ym != null) {
+                    val (start, end) = DateUtils.monthRange(ym)
+                    transactions
+                        .asSequence()
+                        .filter { it.transaction.type == TransactionType.EXPENSE }
+                        .filter { it.transaction.dateEpochDay in start..end }
+                        .filter { budget.categoryId == null || it.transaction.categoryId == budget.categoryId }
+                        .sumOf { it.transaction.amountMinor }
+                } else {
+                    0L
+                }
+                val remainingMinor = budget.limitMinor - spentMinor
+                val utilization = if (budget.limitMinor > 0L) {
+                    ((spentMinor.toDouble() / budget.limitMinor.toDouble()) * 100.0).roundToInt()
+                } else {
+                    0
+                }
+                val scope = if (budget.categoryId == null) "Overall Monthly" else "Category"
+                val catName = budget.categoryId?.let { categoryMap[it]?.name ?: "Category #$it" } ?: "All Expenses"
+                sb.appendLine(
+                    "${escapeCsv(budget.monthKey)},$scope,${escapeCsv(catName)}," +
+                        "${MoneyFormatter.formatEditableAmount(budget.limitMinor)}," +
+                        "${MoneyFormatter.formatEditableAmount(spentMinor)}," +
+                        "${MoneyFormatter.formatEditableAmount(remainingMinor)},$utilization%"
+                )
+            }
         return sb.toString()
     }
 

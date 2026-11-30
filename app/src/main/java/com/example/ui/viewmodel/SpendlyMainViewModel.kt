@@ -313,6 +313,7 @@ class SpendlyMainViewModel(
             pinLockoutUntilMillis = sec.lockoutUntilMillis,
             members = core.members,
             categories = core.categories,
+            allBudgets = core.budgets,
             wallets = eco.wallets,
             walletBalances = walletBalances,
             walletTransfers = eco.walletTransfers,
@@ -499,6 +500,21 @@ class SpendlyMainViewModel(
                 _messages.tryEmit("Transaction deleted")
             }.onFailure { err ->
                 _messages.tryEmit("Delete failed: ${err.localizedMessage}")
+            }
+        }
+    }
+
+    fun deleteSelectedTransactions(ids: Set<Long>, onDone: () -> Unit = {}) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            runCatching {
+                repository.deleteTransactionsByIds(ids)
+                refreshWidget()
+            }.onSuccess {
+                _messages.tryEmit("Deleted ${ids.size} selected transaction(s)")
+                onDone()
+            }.onFailure { err ->
+                _messages.tryEmit("Delete failed: ${err.localizedMessage ?: "Unknown error"}")
             }
         }
     }
@@ -1011,6 +1027,24 @@ class SpendlyMainViewModel(
         return CsvProcessor.exportTransactionsToCsv(uiState.value.allTransactions)
     }
 
+    fun buildIncomeCsv(): String {
+        return CsvProcessor.exportIncomeTransactionsToCsv(uiState.value.allTransactions)
+    }
+
+    fun buildExpenseCsv(): String {
+        return CsvProcessor.exportExpenseTransactionsToCsv(uiState.value.allTransactions)
+    }
+
+    fun buildCategoriesCsv(): String {
+        val state = uiState.value
+        return CsvProcessor.exportCategoriesToCsv(state.categories, state.allTransactions)
+    }
+
+    fun buildBudgetsCsv(): String {
+        val state = uiState.value
+        return CsvProcessor.exportBudgetsToCsv(state.allBudgets, state.categories, state.allTransactions)
+    }
+
     fun buildExcelExportContent(): String? {
         val state = uiState.value
         val report = state.analyticsReport ?: return null
@@ -1110,13 +1144,40 @@ class SpendlyMainViewModel(
         repository.exportBackupText(passphrase)
     }
 
+    fun recordBackupOutcome(success: Boolean, message: String) {
+        viewModelScope.launch {
+            repository.recordBackupOutcome(success, message)
+        }
+    }
+
+    suspend fun listLocalAutoBackups(): List<File> = repository.listLocalAutoBackups(getApplication())
+
+    suspend fun measureTemporaryCacheBytes(): Long = repository.measureTemporaryCacheBytes(getApplication())
+
+    fun clearTemporaryCache(onDone: (Long) -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching {
+                repository.clearTemporaryCache(getApplication())
+            }.onSuccess { freedBytes ->
+                val kb = (freedBytes / 1024L).coerceAtLeast(0L)
+                _messages.tryEmit(
+                    if (freedBytes > 0L) "Temporary cache cleared (${kb} KB freed)"
+                    else "Temporary cache cleared"
+                )
+                onDone(freedBytes)
+            }.onFailure { err ->
+                _messages.tryEmit("Cache clear failed: ${err.localizedMessage ?: "Unknown error"}")
+            }
+        }
+    }
+
     fun triggerAutoBackupNow() {
         viewModelScope.launch {
             val file = repository.runAutoLocalBackup(getApplication())
             if (file != null) {
                 _messages.tryEmit("Local snapshot saved (${file.name})")
             } else {
-                _messages.tryEmit("Auto-backup failed")
+                _messages.tryEmit("Local snapshot failed")
             }
         }
     }
@@ -1133,8 +1194,9 @@ class SpendlyMainViewModel(
             }
             result.onSuccess { summary ->
                 refreshWidget()
+                val dupNote = if (summary.duplicatesSkipped > 0) " (${summary.duplicatesSkipped} duplicate(s) skipped)" else ""
                 _messages.tryEmit(
-                    "Restored ${summary.transactionsRestored} transactions & ${summary.extrasRestored} SPENDLY 3.0 records"
+                    "Restored ${summary.transactionsRestored} transaction(s), ${summary.budgetsRestored} budget(s) & ${summary.extrasRestored} other record(s)$dupNote"
                 )
             }.onFailure { err ->
                 _messages.tryEmit("Restore failed: ${err.localizedMessage ?: "Invalid file or passphrase"}")
@@ -1248,6 +1310,23 @@ class SpendlyMainViewModel(
 
     fun setAiLanguage(language: AiLanguage) {
         viewModelScope.launch { repository.setAiLanguage(language) }
+    }
+
+    fun acceptPrivacyPolicy(version: String) {
+        viewModelScope.launch {
+            repository.setPrivacyPolicyAccepted(version)
+            _messages.tryEmit("Privacy Policy v$version acknowledged")
+        }
+    }
+
+    fun withdrawOptionalConsents(onClearAiCache: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.setAiConsentGranted(false)
+            repository.setAutoTrackingEnabled(false)
+            repository.setAutoApproveHighConfidence(false)
+            onClearAiCache()
+            _messages.tryEmit("All optional data processing consents withdrawn")
+        }
     }
 
     fun clearAllData() {

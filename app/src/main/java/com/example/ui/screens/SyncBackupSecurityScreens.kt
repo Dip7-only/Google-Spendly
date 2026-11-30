@@ -16,16 +16,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockClock
 import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
@@ -38,11 +42,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,19 +65,30 @@ import com.example.data.security.FingerprintAuthManager
 import com.example.domain.model.AutoLockTimeout
 import com.example.domain.model.FingerprintAvailability
 import com.example.domain.model.SecurityCheckItem
+import com.example.ui.components.ConfirmationDialog
 import com.example.ui.components.SpendlyCard
 import com.example.ui.components.SpendlyGradientButton
 import com.example.ui.theme.LocalSpendlyColors
 import com.example.ui.viewmodel.SpendlySecurityUiState
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private fun formatEpochMillis(millis: Long, emptyText: String): String {
     if (millis <= 0L) return emptyText
     return DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a")
         .withZone(ZoneId.systemDefault())
         .format(Instant.ofEpochMilli(millis))
+}
+
+private fun formatFileSize(bytes: Long): String {
+    return when {
+        bytes < 1024L -> "$bytes B"
+        bytes < 1024L * 1024L -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+        else -> String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
+    }
 }
 
 @Composable
@@ -80,9 +98,29 @@ fun LocalBackupRestoreScreen(
     onToggleAutoLocalBackup: (Boolean) -> Unit,
     onRunLocalSnapshotNow: () -> Unit,
     onExportLocalFileBackup: () -> Unit,
-    onImportLocalFileBackup: () -> Unit
+    onImportLocalFileBackup: () -> Unit,
+    onListLocalSnapshots: suspend () -> List<File> = { emptyList() },
+    onRestoreLocalSnapshot: (File, Boolean) -> Unit = { _, _ -> }
 ) {
     val spendlyColors = LocalSpendlyColors.current
+    var snapshots by remember { mutableStateOf<List<File>>(emptyList()) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var pendingRestoreSnapshot by remember { mutableStateOf<File?>(null) }
+
+    LaunchedEffect(refreshTick, settings.lastBackupAtMillis) {
+        snapshots = onListLocalSnapshots()
+    }
+
+    val statusColor = when (settings.lastBackupStatus.uppercase(Locale.US)) {
+        "SUCCESS" -> spendlyColors.primaryGreen
+        "FAILED" -> spendlyColors.expense
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val statusLabel = when (settings.lastBackupStatus.uppercase(Locale.US)) {
+        "SUCCESS" -> "Last Backup: Success"
+        "FAILED" -> "Last Backup: Failed"
+        else -> "Not Created Yet"
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -99,12 +137,12 @@ fun LocalBackupRestoreScreen(
                 Spacer(Modifier.width(6.dp))
                 Column {
                     Text(
-                        text = "Local Backup & Restore",
+                        text = "Backup & Restore",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "AES-256-GCM encrypted offline backups — zero account required",
+                        text = "Manual encrypted backups, local snapshots & safe-merge restore",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -112,21 +150,65 @@ fun LocalBackupRestoreScreen(
             }
         }
 
+        // Backup Status & Actions Card
         item {
             SpendlyCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(Icons.Rounded.Backup, contentDescription = null, tint = spendlyColors.primaryGreen)
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Encrypted Device Backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Backup Status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "Last local backup: ${formatEpochMillis(settings.lastBackupAtMillis, "None yet")}",
+                            text = "Last backup: ${formatEpochMillis(settings.lastBackupAtMillis, "None yet")}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = statusColor.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (settings.lastBackupStatus.equals("FAILED", ignoreCase = true)) {
+                                    Icons.Rounded.ErrorOutline
+                                } else {
+                                    Icons.Rounded.CheckCircle
+                                },
+                                contentDescription = null,
+                                tint = statusColor,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusColor,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
-                Spacer(Modifier.height(10.dp))
+                if (settings.lastBackupMessage.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = settings.lastBackupMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (settings.lastBackupStatus.equals("FAILED", ignoreCase = true)) {
+                            spendlyColors.expense
+                        } else {
+                            spendlyColors.mintGreen
+                        }
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -134,7 +216,7 @@ fun LocalBackupRestoreScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Automatic Local Snapshots", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            text = "Retains last 5 encrypted snapshots inside private app storage",
+                            text = "Retains the last 5 JSON snapshots inside private app storage (not synced to cloud)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -147,7 +229,7 @@ fun LocalBackupRestoreScreen(
                 }
                 Spacer(Modifier.height(14.dp))
                 SpendlyGradientButton(
-                    text = "Export Encrypted Backup File",
+                    text = "Export Encrypted Backup (.spendly)",
                     onClick = onExportLocalFileBackup,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -167,7 +249,10 @@ fun LocalBackupRestoreScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 TextButton(
-                    onClick = onRunLocalSnapshotNow,
+                    onClick = {
+                        onRunLocalSnapshotNow()
+                        refreshTick++
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("backup_snapshot_now_button")
@@ -177,16 +262,78 @@ fun LocalBackupRestoreScreen(
             }
         }
 
+        // Saved Device Snapshots Card
+        item {
+            SpendlyCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.History, contentDescription = null, tint = spendlyColors.goldAccent)
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Saved Device Snapshots", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "${snapshots.size} local snapshot(s) in private app storage",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                if (snapshots.isEmpty()) {
+                    Text(
+                        text = "No private snapshots saved yet. Tap \"Save Private Device Snapshot Now\" above to create a quick restore point on this device.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    snapshots.forEachIndexed { idx, file ->
+                        if (idx > 0) {
+                            HorizontalDivider(
+                                color = spendlyColors.cardBorder.copy(alpha = 0.5f),
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = formatEpochMillis(file.lastModified(), file.name),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "${file.name} • ${formatFileSize(file.length())}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            OutlinedButton(
+                                onClick = { pendingRestoreSnapshot = file },
+                                border = BorderStroke(1.dp, spendlyColors.cardBorder),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.testTag("backup_restore_snapshot_$idx")
+                            ) {
+                                Text("Merge")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Safe Merge & Ownership Info
         item {
             SpendlyCard {
                 Row(verticalAlignment = Alignment.Top) {
                     Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = spendlyColors.mintGreen, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text("100% Local-First Data Ownership", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Safe-Merge Restore & Encryption", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "All transactions, wallets, EMIs, subscriptions, savings goals, budgets, and family profiles stay privately on your Android device in Room SQLite. Export a passphrase-encrypted .spendly file anytime to move data to a new phone without creating an account.",
+                            "Restoring a backup defaults to Safe Merge mode: existing records are preserved and duplicate transactions, wallets, transfers, budgets, goals, EMIs, subscriptions, bills, and debts are skipped automatically. Passphrase-protected .spendly files use AES-256-GCM with PBKDF2-HMAC-SHA256 (100,000 iterations). Blank-passphrase exports and private device snapshots are stored as plain JSON.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -196,6 +343,20 @@ fun LocalBackupRestoreScreen(
         }
 
         item { Spacer(Modifier.height(24.dp)) }
+    }
+
+    pendingRestoreSnapshot?.let { snapshotFile ->
+        ConfirmationDialog(
+            title = "Restore Snapshot (Safe Merge)?",
+            message = "This will merge records from ${formatEpochMillis(snapshotFile.lastModified(), snapshotFile.name)} into your current database while skipping duplicates and preserving your existing data.",
+            confirmLabel = "Safe Merge",
+            onConfirm = {
+                val target = snapshotFile
+                pendingRestoreSnapshot = null
+                onRestoreLocalSnapshot(target, false)
+            },
+            onDismiss = { pendingRestoreSnapshot = null }
+        )
     }
 }
 
@@ -220,6 +381,8 @@ fun SecuritySettingsScreen(
 
     val fpStatus = securityState.fingerprintAvailability
     val fpReady = fpStatus == FingerprintAvailability.READY
+    val passedAuditCount = securityState.securityAuditItems.count { it.passed }
+    val totalAuditCount = securityState.securityAuditItems.size
 
     LazyColumn(
         modifier = Modifier
@@ -236,15 +399,82 @@ fun SecuritySettingsScreen(
                 Spacer(Modifier.width(6.dp))
                 Column {
                     Text(
-                        text = "Security Settings",
+                        text = "Security Center",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Optional App Lock, 6-digit PIN & Fingerprint-only unlock (OFF by default)",
+                        text = "6-digit PIN Lock, Fingerprint-only unlock, Auto-Lock & Keystore protection",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+
+        // Live Security Protection Status Banner
+        item {
+            val shieldColor = if (settings.pinLockEnabled) spendlyColors.primaryGreen else spendlyColors.goldAccent
+            SpendlyCard(modifier = Modifier.testTag("security_status_banner")) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shield,
+                        contentDescription = null,
+                        tint = shieldColor,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (settings.pinLockEnabled) "App Lock Protection Active" else "Standard Direct Access",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (settings.pinLockEnabled) {
+                                "6-Digit PIN ON • Fingerprint ${if (settings.biometricEnabled && fpReady) "ON" else "OFF"} • Auto-Lock ${if (settings.autoLockOnBackground) settings.autoLockTimeout.label else "OFF"}"
+                            } else {
+                                "App Lock is OFF by default so SPENDLY opens directly to your Dashboard. Enable 6-Digit PIN below if you share this device."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = spendlyColors.primaryGreen.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, spendlyColors.primaryGreen.copy(alpha = 0.4f))
+                    ) {
+                        Text(
+                            text = "Keystore AES-256-GCM",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = spendlyColors.mintGreen,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = shieldColor.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, shieldColor.copy(alpha = 0.4f))
+                    ) {
+                        Text(
+                            text = "$passedAuditCount/$totalAuditCount Checks Passed",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = shieldColor,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         }

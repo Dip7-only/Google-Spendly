@@ -291,6 +291,11 @@ class SpendlyRepository(
         transactionDao.deleteById(id)
     }
 
+    suspend fun deleteTransactionsByIds(ids: Set<Long>) {
+        if (ids.isEmpty()) return
+        transactionDao.deleteByIds(ids.toList())
+    }
+
     // --- Wallets & Account Transfers ---
     suspend fun saveWallet(wallet: Wallet): Long {
         val entity = WalletEntity(
@@ -1218,8 +1223,44 @@ class SpendlyRepository(
             file.writeText(content)
             // Retain only the 5 most recent auto-backups to save space
             dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(5)?.forEach { it.delete() }
+            settingsStore.recordBackupOutcome(true, "Local snapshot saved (${file.name})")
             file
+        }.onFailure { err ->
+            settingsStore.recordBackupOutcome(false, "Local snapshot failed: ${err.localizedMessage ?: "I/O error"}")
         }.getOrNull()
+    }
+
+    suspend fun listLocalAutoBackups(context: Context): List<File> = withContext(Dispatchers.IO) {
+        val dir = File(context.filesDir, "auto_backups")
+        if (!dir.exists()) return@withContext emptyList()
+        dir.listFiles()
+            ?.filter { it.isFile && it.length() > 0L }
+            ?.sortedByDescending { it.lastModified() }
+            .orEmpty()
+    }
+
+    suspend fun measureTemporaryCacheBytes(context: Context): Long = withContext(Dispatchers.IO) {
+        fun dirSize(file: File?): Long {
+            if (file == null || !file.exists()) return 0L
+            if (file.isFile) return file.length()
+            return file.listFiles()?.sumOf { dirSize(it) } ?: 0L
+        }
+        dirSize(context.cacheDir) + dirSize(context.externalCacheDir)
+    }
+
+    suspend fun clearTemporaryCache(context: Context): Long = withContext(Dispatchers.IO) {
+        val before = measureTemporaryCacheBytes(context)
+        fun deleteChildren(dir: File?) {
+            dir?.listFiles()?.forEach { child ->
+                if (child.isDirectory) {
+                    deleteChildren(child)
+                }
+                runCatching { child.delete() }
+            }
+        }
+        deleteChildren(context.cacheDir)
+        deleteChildren(context.externalCacheDir)
+        before
     }
 
     suspend fun restoreBackupText(
@@ -1373,11 +1414,15 @@ class SpendlyRepository(
                 transactionDao.insertAll(newTxEntities)
             }
 
-            // Wallet transfers
+            // Wallet transfers (deduplicated during merge)
+            val existingTransferKeys = walletTransferDao.getAll().map {
+                "${it.fromWalletId}|${it.toWalletId}|${it.amountMinor}|${it.dateEpochDay}|${it.note.trim().lowercase()}"
+            }.toMutableSet()
             for (t in payload.walletTransfers) {
                 val fromId = walletIdMap[t.fromWalletId] ?: continue
                 val toId = walletIdMap[t.toWalletId] ?: continue
-                if (fromId != toId) {
+                val key = "$fromId|$toId|${t.amountMinor}|${t.dateEpochDay}|${t.note.trim().lowercase()}"
+                if (fromId != toId && (replaceExisting || existingTransferKeys.add(key))) {
                     walletTransferDao.insert(
                         WalletTransferEntity(
                             fromWalletId = fromId,
@@ -1435,9 +1480,14 @@ class SpendlyRepository(
                 }
             }
 
-            // EMI loans & payments
+            // EMI loans & payments (deduplicated during merge)
+            val existingLoanKeys = emiLoanDao.getAll().map {
+                "${it.name.trim().lowercase()}|${it.lenderName.trim().lowercase()}|${it.principalMinor}|${it.startDateEpochDay}"
+            }.toMutableSet()
             val loanIdMap = mutableMapOf<Long, Long>()
             for (loan in payload.emiLoans) {
+                val key = "${loan.name.trim().lowercase()}|${loan.lenderName.trim().lowercase()}|${loan.principalMinor}|${loan.startDateEpochDay}"
+                if (!replaceExisting && !existingLoanKeys.add(key)) continue
                 val newLoanId = emiLoanDao.insert(
                     EmiLoanEntity(
                         id = 0,
@@ -1480,8 +1530,13 @@ class SpendlyRepository(
                 )
             }
 
-            // Subscriptions
+            // Subscriptions (deduplicated during merge)
+            val existingSubKeys = subscriptionDao.getAll().map {
+                "${it.name.trim().lowercase()}|${it.amountMinor}|${it.billingCycle}"
+            }.toMutableSet()
             for (sub in payload.subscriptions) {
+                val key = "${sub.name.trim().lowercase()}|${sub.amountMinor}|${sub.billingCycle.name}"
+                if (!replaceExisting && !existingSubKeys.add(key)) continue
                 subscriptionDao.insert(
                     SubscriptionEntity(
                         id = 0,
@@ -1501,8 +1556,13 @@ class SpendlyRepository(
                 extrasRestored++
             }
 
-            // Recurring bills
+            // Recurring bills (deduplicated during merge)
+            val existingBillKeys = recurringBillDao.getAll().map {
+                "${it.name.trim().lowercase()}|${it.amountMinor}|${it.frequency}"
+            }.toMutableSet()
             for (bill in payload.recurringBills) {
+                val key = "${bill.name.trim().lowercase()}|${bill.amountMinor}|${bill.frequency.name}"
+                if (!replaceExisting && !existingBillKeys.add(key)) continue
                 recurringBillDao.insert(
                     RecurringBillEntity(
                         id = 0,
@@ -1524,8 +1584,13 @@ class SpendlyRepository(
                 extrasRestored++
             }
 
-            // Debt records
+            // Debt records (deduplicated during merge)
+            val existingDebtKeys = debtRecordDao.getAll().map {
+                "${it.personName.trim().lowercase()}|${it.direction}|${it.totalAmountMinor}|${it.note.trim().lowercase()}"
+            }.toMutableSet()
             for (debt in payload.debtRecords) {
+                val key = "${debt.personName.trim().lowercase()}|${debt.direction.name}|${debt.totalAmountMinor}|${debt.note.trim().lowercase()}"
+                if (!replaceExisting && !existingDebtKeys.add(key)) continue
                 debtRecordDao.insert(
                     DebtRecordEntity(
                         id = 0,
@@ -1749,6 +1814,10 @@ class SpendlyRepository(
     suspend fun setAiLanguage(language: AiLanguage) = settingsStore.setAiLanguage(language)
     suspend fun setAutoTrackingEnabled(enabled: Boolean) = settingsStore.setAutoTrackingEnabled(enabled)
     suspend fun setAutoApproveHighConfidence(enabled: Boolean) = settingsStore.setAutoApproveHighConfidence(enabled)
+    suspend fun setPrivacyPolicyAccepted(version: String) = settingsStore.setPrivacyPolicyAccepted(version)
+    suspend fun clearPrivacyPolicyAcceptance() = settingsStore.clearPrivacyPolicyAcceptance()
+    suspend fun recordBackupOutcome(success: Boolean, message: String) =
+        settingsStore.recordBackupOutcome(success, message)
 
     // --- Entity Mappers ---
     private fun FamilyMemberEntity.toDomain() = FamilyMember(

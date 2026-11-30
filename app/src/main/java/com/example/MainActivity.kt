@@ -79,11 +79,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.data.ai.configureAppCheck
+import com.example.data.legal.LegalDocumentType
+import com.example.data.legal.SupportInquiryType
 import com.example.data.update.UpdateCheckState
 import com.example.domain.model.AiHubTab
 import com.example.domain.model.TransactionRecord
 import com.example.domain.model.TransactionType
 import com.example.domain.util.DateUtils
+import com.example.ui.screens.AboutSpendlyScreen
 import com.example.ui.screens.AddEditTransactionSheet
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.AppUpdateScreen
@@ -91,22 +94,27 @@ import com.example.ui.screens.AutoTrackInboxScreen
 import com.example.ui.screens.BackupPassphraseDialog
 import com.example.ui.screens.BudgetsScreen
 import com.example.ui.screens.CalendarScreen
+import com.example.ui.screens.CsvImportPreviewDialog
 import com.example.ui.screens.EmiLoansScreen
+import com.example.ui.screens.ExportDataCenterScreen
 import com.example.ui.screens.FinanceHubScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LegalDocumentScreen
 import com.example.ui.screens.LocalBackupRestoreScreen
 import com.example.ui.screens.LockScreen
+import com.example.ui.screens.ManageFinancialDataScreen
 import com.example.ui.screens.MonthlyRecapScreen
 import com.example.ui.screens.PermissionManagerScreen
+import com.example.ui.screens.PrivacyLegalHubScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SecuritySettingsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.SubscriptionsBillsScreen
+import com.example.ui.screens.SupportCenterScreen
 import com.example.ui.screens.TransactionsScreen
 import com.example.ui.screens.WalletsScreen
 import com.example.ui.screens.WealthToolsScreen
-import com.example.ui.screens.findFragmentActivity
 import com.example.ui.theme.LocalSpendlyColors
 import com.example.ui.theme.LocalSpendlyStrings
 import com.example.ui.theme.SpendlyTheme
@@ -138,6 +146,15 @@ import java.util.Locale
 @Serializable object BackupRestoreRoute
 @Serializable object SecuritySettingsRoute
 @Serializable object AppUpdateRoute
+@Serializable object ExportDataRoute
+@Serializable object ManageFinancialDataRoute
+@Serializable object PrivacyLegalHubRoute
+@Serializable object AboutSpendlyRoute
+@Serializable data class LegalDocumentRoute(val docTypeName: String)
+@Serializable data class SupportCenterRoute(
+    val inquiryTypeName: String = SupportInquiryType.GENERAL_SUPPORT.name,
+    val focusFaqFirst: Boolean = false
+)
 @Serializable data class AiAssistantRoute(val initialTabName: String = AiHubTab.CHAT.name)
 
 private data class NavDestinationItem<T : Any>(
@@ -584,10 +601,39 @@ fun SpendlyRootApp(
                                 }
                                 SettingsScreen(
                                     state = state,
+                                    onOpenExportData = { navigateSubScreen(ExportDataRoute) },
                                     onOpenBackupRestore = { navigateSubScreen(BackupRestoreRoute) },
+                                    onOpenManageData = { navigateSubScreen(ManageFinancialDataRoute) },
                                     onOpenSecuritySettings = { navigateSubScreen(SecuritySettingsRoute) },
                                     onOpenPermissionManager = { navigateSubScreen(PermissionManagerRoute) },
+                                    onOpenPrivacyLegalHub = { navigateSubScreen(PrivacyLegalHubRoute) },
+                                    onOpenLegalDocument = { doc -> navigateSubScreen(LegalDocumentRoute(doc.name)) },
+                                    onOpenHelpFaq = {
+                                        navigateSubScreen(
+                                            SupportCenterRoute(
+                                                inquiryTypeName = SupportInquiryType.GENERAL_SUPPORT.name,
+                                                focusFaqFirst = true
+                                            )
+                                        )
+                                    },
+                                    onOpenContactSupport = {
+                                        navigateSubScreen(
+                                            SupportCenterRoute(
+                                                inquiryTypeName = SupportInquiryType.GENERAL_SUPPORT.name,
+                                                focusFaqFirst = false
+                                            )
+                                        )
+                                    },
+                                    onOpenReportProblem = {
+                                        navigateSubScreen(
+                                            SupportCenterRoute(
+                                                inquiryTypeName = SupportInquiryType.BUG_REPORT.name,
+                                                focusFaqFirst = false
+                                            )
+                                        )
+                                    },
                                     onOpenAppUpdates = { navigateSubScreen(AppUpdateRoute) },
+                                    onOpenAboutSpendly = { navigateSubScreen(AboutSpendlyRoute) },
                                     appUpdateSubtitle = updateSubtitle,
                                     onSetCurrency = viewModel::setCurrency,
                                     onSetTheme = viewModel::setTheme,
@@ -612,19 +658,97 @@ fun SpendlyRootApp(
                                     onSetBiometricEnabled = securityViewModel::setFingerprintEnabled,
                                     onSetAutoLockOnBackground = securityViewModel::setAutoLockOnBackground,
                                     onLockNow = securityViewModel::lockManually,
-                                    onSetAutoBackupEnabled = viewModel::setAutoBackupEnabled,
-                                    onTriggerAutoBackupNow = viewModel::triggerAutoBackupNow,
-                                    onCreateBackupContent = viewModel::createBackupContent,
-                                    onRestoreBackupContent = { content, pass, replace ->
-                                        viewModel.restoreBackup(content, pass, replace) {}
+                                    onMessage = viewModel::notifyMessage
+                                )
+                            }
+
+                            composable<ExportDataRoute> {
+                                ExportDataCenterScreen(
+                                    state = state,
+                                    onBack = { navController.popBackStack() },
+                                    onBuildAllCsv = viewModel::buildAllTransactionsCsv,
+                                    onBuildIncomeCsv = viewModel::buildIncomeCsv,
+                                    onBuildExpenseCsv = viewModel::buildExpenseCsv,
+                                    onBuildCategoriesCsv = viewModel::buildCategoriesCsv,
+                                    onBuildBudgetsCsv = viewModel::buildBudgetsCsv,
+                                    onBuildExcel = viewModel::buildExcelExportContent,
+                                    onWritePdfToStream = { out ->
+                                        viewModel.writeReportPdfToStream(out, aiViewModel.currentReportNarrative())
                                     },
                                     onStartCsvImport = viewModel::startCsvPreview,
-                                    onConfirmCsvImport = viewModel::confirmCsvImport,
-                                    onToggleCsvRow = viewModel::toggleCsvRowSelection,
-                                    onToggleCsvType = viewModel::toggleCsvRowType,
-                                    onDismissCsvImport = viewModel::dismissCsvImport,
-                                    onBuildAllCsv = viewModel::buildAllTransactionsCsv,
-                                    onClearAllData = viewModel::clearAllData,
+                                    onMessage = viewModel::notifyMessage
+                                )
+                            }
+
+                            composable<ManageFinancialDataRoute> {
+                                ManageFinancialDataScreen(
+                                    state = state,
+                                    onBack = { navController.popBackStack() },
+                                    onMeasureCacheBytes = viewModel::measureTemporaryCacheBytes,
+                                    onClearTemporaryCache = viewModel::clearTemporaryCache,
+                                    onClearAiCache = aiViewModel::clearAllAiState,
+                                    onDeleteSelectedTransactions = viewModel::deleteSelectedTransactions,
+                                    onClearAllData = viewModel::clearAllData
+                                )
+                            }
+
+                            composable<PrivacyLegalHubRoute> {
+                                PrivacyLegalHubScreen(
+                                    settings = state.settings,
+                                    onBack = { navController.popBackStack() },
+                                    onOpenDocument = { doc -> navigateSubScreen(LegalDocumentRoute(doc.name)) },
+                                    onAcceptPrivacyPolicy = viewModel::acceptPrivacyPolicy,
+                                    onSetAiConsentGranted = viewModel::setAiConsentGranted,
+                                    onSetAutoTrackingEnabled = viewModel::setAutoTrackingEnabled,
+                                    onWithdrawOptionalConsents = viewModel::withdrawOptionalConsents,
+                                    onOpenExportData = { navigateSubScreen(ExportDataRoute) },
+                                    onOpenManageData = { navigateSubScreen(ManageFinancialDataRoute) }
+                                )
+                            }
+
+                            composable<LegalDocumentRoute> { backStack ->
+                                val args = backStack.toRoute<LegalDocumentRoute>()
+                                val docType = LegalDocumentType.entries.firstOrNull { it.name == args.docTypeName }
+                                    ?: LegalDocumentType.PRIVACY_POLICY
+                                LegalDocumentScreen(
+                                    docType = docType,
+                                    settings = state.settings,
+                                    onBack = { navController.popBackStack() },
+                                    onAcceptPrivacyPolicy = viewModel::acceptPrivacyPolicy,
+                                    onSetAiConsentGranted = viewModel::setAiConsentGranted,
+                                    onSetAutoTrackingEnabled = viewModel::setAutoTrackingEnabled,
+                                    onMessage = viewModel::notifyMessage
+                                )
+                            }
+
+                            composable<AboutSpendlyRoute> {
+                                AboutSpendlyScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onOpenLegalDocument = { doc -> navigateSubScreen(LegalDocumentRoute(doc.name)) },
+                                    onOpenSupport = { inquiry ->
+                                        navigateSubScreen(
+                                            SupportCenterRoute(
+                                                inquiryTypeName = inquiry.name,
+                                                focusFaqFirst = false
+                                            )
+                                        )
+                                    },
+                                    onOpenAppUpdates = { navigateSubScreen(AppUpdateRoute) }
+                                )
+                            }
+
+                            composable<SupportCenterRoute> { backStack ->
+                                val args = backStack.toRoute<SupportCenterRoute>()
+                                val inquiryType = SupportInquiryType.entries.firstOrNull { it.name == args.inquiryTypeName }
+                                    ?: SupportInquiryType.GENERAL_SUPPORT
+                                SupportCenterScreen(
+                                    initialInquiryType = inquiryType,
+                                    focusFaqFirst = args.focusFaqFirst,
+                                    isOnline = isOnline,
+                                    onBack = { navController.popBackStack() },
+                                    onOpenPrivacyPolicy = {
+                                        navigateSubScreen(LegalDocumentRoute(LegalDocumentType.PRIVACY_POLICY.name))
+                                    },
                                     onMessage = viewModel::notifyMessage
                                 )
                             }
@@ -653,14 +777,24 @@ fun SpendlyRootApp(
                                                 runCatching {
                                                     context.contentResolver.openOutputStream(uri)?.use { out ->
                                                         out.write(text.toByteArray(Charsets.UTF_8))
-                                                    }
+                                                    } ?: error("Storage stream unavailable")
                                                 }.onSuccess {
-                                                    viewModel.notifyMessage("Local encrypted backup saved")
-                                                }.onFailure {
-                                                    viewModel.notifyMessage("Failed to write backup file")
+                                                    val label = if (pass.isNotBlank()) {
+                                                        "AES-256-GCM encrypted backup file saved"
+                                                    } else {
+                                                        "Plain JSON backup file saved"
+                                                    }
+                                                    viewModel.recordBackupOutcome(true, label)
+                                                    viewModel.notifyMessage(label)
+                                                }.onFailure { err ->
+                                                    val msg = "Failed to write backup file: ${err.localizedMessage ?: "Storage error"}"
+                                                    viewModel.recordBackupOutcome(false, msg)
+                                                    viewModel.notifyMessage(msg)
                                                 }
-                                            }.onFailure {
-                                                viewModel.notifyMessage("Backup failed: ${it.localizedMessage}")
+                                            }.onFailure { err ->
+                                                val msg = "Backup failed: ${err.localizedMessage ?: "Unknown error"}"
+                                                viewModel.recordBackupOutcome(false, msg)
+                                                viewModel.notifyMessage(msg)
                                             }
                                         }
                                     }
@@ -687,7 +821,17 @@ fun SpendlyRootApp(
                                     onToggleAutoLocalBackup = viewModel::setAutoBackupEnabled,
                                     onRunLocalSnapshotNow = viewModel::triggerAutoBackupNow,
                                     onExportLocalFileBackup = { showExportPassDialog = true },
-                                    onImportLocalFileBackup = { importLauncher.launch(arrayOf("*/*")) }
+                                    onImportLocalFileBackup = { importLauncher.launch(arrayOf("*/*")) },
+                                    onListLocalSnapshots = viewModel::listLocalAutoBackups,
+                                    onRestoreLocalSnapshot = { file, replace ->
+                                        runCatching { file.readText(Charsets.UTF_8) }
+                                            .onSuccess { raw ->
+                                                viewModel.restoreBackup(raw, "", replace) {}
+                                            }
+                                            .onFailure { err ->
+                                                viewModel.notifyMessage("Could not read snapshot: ${err.localizedMessage ?: "IO error"}")
+                                            }
+                                    }
                                 )
 
                                 if (showExportPassDialog) {
@@ -708,7 +852,7 @@ fun SpendlyRootApp(
                                 pendingImportText?.let { rawContent ->
                                     BackupPassphraseDialog(
                                         title = "Restore Backup File",
-                                        subtitle = "Enter the backup passphrase if encrypted.",
+                                        subtitle = "Enter the backup passphrase if encrypted. Safe Merge mode is enabled by default to prevent accidental overwriting.",
                                         showReplaceOption = true,
                                         onConfirm = { pass, replace ->
                                             pendingImportText = null
@@ -876,6 +1020,18 @@ fun SpendlyRootApp(
                         editingTransaction = null
                         initialTxEpochDay = null
                     }
+                )
+            }
+
+            if (state.csvImportState.isVisible) {
+                CsvImportPreviewDialog(
+                    rows = state.csvImportState.rows,
+                    members = state.members,
+                    currency = state.settings.currency,
+                    onToggleSelect = viewModel::toggleCsvRowSelection,
+                    onToggleType = viewModel::toggleCsvRowType,
+                    onConfirmImport = viewModel::confirmCsvImport,
+                    onDismiss = viewModel::dismissCsvImport
                 )
             }
         }

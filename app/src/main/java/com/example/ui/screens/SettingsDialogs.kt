@@ -382,6 +382,7 @@ fun BackupPassphraseDialog(
     onConfirm: (passphrase: String, replaceExisting: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val spendlyColors = LocalSpendlyColors.current
     var passphrase by remember { mutableStateOf("") }
     var replaceExisting by remember { mutableStateOf(false) }
 
@@ -410,21 +411,38 @@ fun BackupPassphraseDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Replace existing data", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                text = "Off = merge and skip duplicates",
+                                text = "Overwrite existing data",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (replaceExisting) spendlyColors.expense else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "OFF (Recommended): Safe Merge — preserves existing records and skips duplicates",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Switch(checked = replaceExisting, onCheckedChange = { replaceExisting = it })
                     }
+                    if (replaceExisting) {
+                        Text(
+                            text = "Warning: Overwrite mode permanently replaces all current device transactions, wallets, budgets, goals, EMIs, and bills with the contents of this backup file.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = spendlyColors.expense
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
             Button(onClick = { onConfirm(passphrase, replaceExisting) }) {
-                Text("Continue")
+                Text(
+                    when {
+                        !showReplaceOption -> "Continue"
+                        replaceExisting -> "Overwrite & Restore"
+                        else -> "Safe Merge Restore"
+                    }
+                )
             }
         },
         dismissButton = {
