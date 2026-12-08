@@ -9,8 +9,13 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.SpendlyApplication
 import com.example.data.ai.FinancialContextBuilder
 import com.example.data.export.ExcelExportGenerator
+import com.example.data.export.ExportFilterConfig
+import com.example.data.export.ExportFormat
+import com.example.data.export.ExportReportType
 import com.example.data.export.PdfReportGenerator
+import com.example.data.export.PreparedExportReport
 import com.example.data.export.RecapShareExporter
+import com.example.data.export.ReportExportEngine
 import com.example.data.preferences.AppSettings
 import com.example.data.repository.AutoIngestOutcome
 import com.example.data.repository.RestoreSummary
@@ -59,7 +64,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.OutputStream
 import java.time.LocalDate
@@ -1088,6 +1095,92 @@ class SpendlyMainViewModel(
             )
             true
         }.getOrElse { false }
+    }
+
+    fun defaultExportConfigForCurrentReport(): ExportFilterConfig {
+        val state = uiState.value
+        val (startDay, endDay) = when (state.reportPeriod) {
+            ReportPeriod.DAILY -> state.reportAnchorDate.toEpochDay() to state.reportAnchorDate.toEpochDay()
+            ReportPeriod.WEEKLY -> DateUtils.weekRange(state.reportAnchorDate)
+            ReportPeriod.MONTHLY -> DateUtils.monthRange(YearMonth.from(state.reportAnchorDate))
+            ReportPeriod.YEARLY -> DateUtils.yearRange(state.reportAnchorDate.year)
+        }
+        val reportType = when (state.reportPeriod) {
+            ReportPeriod.DAILY -> ExportReportType.ALL_TRANSACTIONS
+            ReportPeriod.WEEKLY -> ExportReportType.ALL_TRANSACTIONS
+            ReportPeriod.MONTHLY -> ExportReportType.MONTHLY_REPORT
+            ReportPeriod.YEARLY -> ExportReportType.YEARLY_REPORT
+        }
+        return ExportFilterConfig(
+            reportType = reportType,
+            startEpochDay = startDay,
+            endEpochDay = endDay,
+            memberId = state.selectedReportMemberId
+        )
+    }
+
+    fun prepareExportReport(config: ExportFilterConfig): PreparedExportReport {
+        val state = uiState.value
+        return ReportExportEngine.buildPreparedReport(
+            allTransactions = state.allTransactions,
+            categories = state.categories,
+            members = state.members,
+            currency = state.settings.currency,
+            config = config
+        )
+    }
+
+    suspend fun writePreparedExportToStream(
+        config: ExportFilterConfig,
+        format: ExportFormat,
+        outputStream: OutputStream,
+        aiNarrative: AiReportNarrative? = null
+    ): Result<PreparedExportReport> = withContext(Dispatchers.IO) {
+        runCatching {
+            val state = uiState.value
+            val prepared = prepareExportReport(config)
+            when (format) {
+                ExportFormat.PDF -> {
+                    pdfReportGenerator.writePreparedReportPdf(prepared, outputStream, aiNarrative)
+                }
+                ExportFormat.XLSX -> {
+                    ReportExportEngine.writeXlsx(
+                        prepared = prepared,
+                        outputStream = outputStream,
+                        wallets = state.walletBalances,
+                        emiOverviews = state.emiOverviews,
+                        subscriptions = state.subscriptions,
+                        bills = state.recurringBills
+                    )
+                }
+                ExportFormat.CSV -> {
+                    outputStream.write(ReportExportEngine.buildCsv(prepared).toByteArray(Charsets.UTF_8))
+                    outputStream.flush()
+                }
+            }
+            prepared
+        }
+    }
+
+    suspend fun generatePreparedExportCacheFile(
+        config: ExportFilterConfig,
+        format: ExportFormat,
+        aiNarrative: AiReportNarrative? = null
+    ): Result<Pair<File, PreparedExportReport>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val state = uiState.value
+            val prepared = prepareExportReport(config)
+            val file = pdfReportGenerator.generatePreparedReportFile(
+                prepared = prepared,
+                format = format,
+                wallets = state.walletBalances,
+                emiOverviews = state.emiOverviews,
+                subscriptions = state.subscriptions,
+                bills = state.recurringBills,
+                aiNarrative = aiNarrative
+            )
+            file to prepared
+        }
     }
 
     fun generateMonthlyRecapPdfCacheFile(aiAnalysis: AiMonthlyRecapAnalysis?): File? {

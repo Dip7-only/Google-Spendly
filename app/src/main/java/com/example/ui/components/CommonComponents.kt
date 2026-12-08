@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -57,24 +59,257 @@ import com.example.domain.util.MoneyFormatter
 import com.example.ui.theme.LocalSpendlyColors
 import com.example.ui.theme.TabularNumberStyle
 
+/**
+ * SPENDLY v5.1.0 Global Bento + Liquid Glass Surface Card.
+ * Compact padding, luminous specular top border, crisp minimal elevation for 60fps scrolling.
+ */
 @Composable
 fun SpendlyCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    contentPadding: PaddingValues = PaddingValues(13.dp),
+    shape: Shape = MaterialTheme.shapes.medium,
+    accentTint: Color? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val spendlyColors = LocalSpendlyColors.current
+    val surfaceColor = if (accentTint != null) {
+        if (spendlyColors.isDark) {
+            accentTint.copy(alpha = 0.11f)
+        } else {
+            accentTint.copy(alpha = 0.06f)
+        }
+    } else {
+        spendlyColors.glassSurface
+    }
+    val border = if (accentTint != null) {
+        BorderStroke(1.dp, accentTint.copy(alpha = if (spendlyColors.isDark) 0.36f else 0.28f))
+    } else {
+        BorderStroke(1.dp, spendlyColors.glassBorderBrush)
+    }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, spendlyColors.cardBorder),
-        shadowElevation = 3.dp
+        shape = shape,
+        color = surfaceColor,
+        border = border,
+        shadowElevation = if (spendlyColors.isDark) 0.dp else 1.5.dp
     ) {
-        Column(modifier = Modifier.padding(contentPadding), content = content)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(spendlyColors.glassSpecularSheen)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                content = content
+            )
+        }
+    }
+}
+
+/**
+ * Compact Bento Grid KPI tile for high-density executive scanning.
+ */
+@Composable
+fun SpendlyBentoTile(
+    title: String,
+    value: String,
+    icon: ImageVector,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onClick: (() -> Unit)? = null
+) {
+    SpendlyCard(
+        modifier = modifier,
+        onClick = onClick,
+        contentPadding = PaddingValues(12.dp),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(accentColor.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge.merge(TabularNumberStyle),
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Translucent Liquid Glass status or quick-action pill.
+ */
+@Composable
+fun SpendlyGlassPill(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    tint: Color = LocalSpendlyColors.current.primaryGreen,
+    onClick: (() -> Unit)? = null
+) {
+    val spendlyColors = LocalSpendlyColors.current
+    Surface(
+        modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        shape = CircleShape,
+        color = tint.copy(alpha = if (spendlyColors.isDark) 0.15f else 0.11f),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.30f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = tint,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+fun SpendlySectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    val spendlyColors = LocalSpendlyColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (actionLabel != null && onAction != null) {
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = spendlyColors.primaryGreen,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun SpendlyCompactTopBar(
+    title: String,
+    subtitle: String? = null,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val spendlyColors = LocalSpendlyColors.current
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Surface(
+            onClick = onBack,
+            shape = CircleShape,
+            color = spendlyColors.glassSurfaceElevated,
+            border = BorderStroke(1.dp, spendlyColors.glassBorderBrush),
+            modifier = Modifier
+                .size(40.dp)
+                .testTag("compact_back_button")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        trailing?.invoke()
     }
 }
 
@@ -92,13 +327,13 @@ fun SpendlyGradientButton(
         enabled = enabled,
         shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
-        shadowElevation = if (enabled) 4.dp else 0.dp,
-        modifier = modifier.height(52.dp)
+        shadowElevation = if (enabled) 3.dp else 0.dp,
+        modifier = modifier.height(48.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .height(48.dp)
                 .background(
                     brush = spendlyColors.emeraldGradient,
                     alpha = if (enabled) 1f else 0.45f
@@ -108,14 +343,14 @@ fun SpendlyGradientButton(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 20.dp)
+                modifier = Modifier.padding(horizontal = 18.dp)
             ) {
                 if (icon != null) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = Color(0xFF031A12),
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                 }
@@ -133,7 +368,7 @@ fun SpendlyGradientButton(
 @Composable
 fun CategoryIconBadge(
     category: Category?,
-    size: Dp = 42.dp
+    size: Dp = 38.dp
 ) {
     val spendlyColors = LocalSpendlyColors.current
     val tint = category?.let { Color(it.colorHex) } ?: spendlyColors.primaryGreen
@@ -144,7 +379,7 @@ fun CategoryIconBadge(
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(12.dp))
-            .background(tint.copy(alpha = 0.16f)),
+            .background(tint.copy(alpha = 0.15f)),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -190,7 +425,7 @@ fun MemberFilterRow(
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp)
+        contentPadding = PaddingValues(horizontal = 2.dp)
     ) {
         item {
             FilterChip(
@@ -238,23 +473,24 @@ fun TransactionRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CategoryIconBadge(category = item.category)
-        Spacer(Modifier.width(12.dp))
+        CategoryIconBadge(category = item.category, size = 38.dp)
+        Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = item.category?.name ?: "Other",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(5.dp))
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
+                        .size(5.dp)
                         .clip(CircleShape)
                         .background(amountColor)
                 )
@@ -262,9 +498,11 @@ fun TransactionRow(
             val subtitleParts = buildList {
                 add(DateUtils.formatEpochDay(tx.dateEpochDay))
                 item.wallet?.name?.takeIf { it.isNotBlank() }?.let { add(it) }
-                add(tx.paymentMethod.displayName)
                 if (showMemberBadge && item.member != null) {
                     add(item.member.name)
+                }
+                if (tx.note.isNotBlank()) {
+                    add(tx.note)
                 }
             }
             Text(
@@ -274,20 +512,11 @@ fun TransactionRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (tx.note.isNotBlank()) {
-                Text(
-                    text = tx.note,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
         }
         Spacer(Modifier.width(8.dp))
         Text(
             text = amountText,
-            style = MaterialTheme.typography.titleMedium.merge(TabularNumberStyle),
+            style = MaterialTheme.typography.titleSmall.merge(TabularNumberStyle),
             fontWeight = FontWeight.Bold,
             color = amountColor
         )
@@ -316,16 +545,16 @@ fun EmptyStateCard(
     modifier: Modifier = Modifier
 ) {
     val spendlyColors = LocalSpendlyColors.current
-    SpendlyCard(modifier = modifier) {
+    SpendlyCard(modifier = modifier, contentPadding = PaddingValues(16.dp)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 20.dp),
+                .padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
@@ -334,24 +563,25 @@ fun EmptyStateCard(
                     imageVector = icon,
                     contentDescription = null,
                     tint = spendlyColors.primaryGreen,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(24.dp)
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(3.dp))
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
             if (actionLabel != null && onAction != null) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
                 SpendlyGradientButton(text = actionLabel, onClick = onAction)
             }
         }

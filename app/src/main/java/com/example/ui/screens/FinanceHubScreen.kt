@@ -13,9 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.example.domain.util.FinanceCalculators
 import com.example.domain.util.MoneyFormatter
 import com.example.ui.components.SpendlyCard
+import com.example.ui.components.SpendlyGlassPill
 import com.example.ui.theme.LocalSpendlyColors
 import com.example.ui.theme.LocalSpendlyStrings
 import com.example.ui.theme.TabularNumberStyle
@@ -75,346 +74,352 @@ fun FinanceHubScreen(
     val activeLoans = state.emiOverviews.count { !it.loan.isCompleted }
     val monthlySubsAndBills = FinanceCalculators.computeMonthlyRecurringSubscriptionsMinor(state.subscriptions) +
         FinanceCalculators.computeMonthlyRecurringBillsMinor(state.recurringBills)
+    val totalWalletBalance = state.walletBalances.sumOf { it.currentBalanceMinor }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("finance_hub_screen"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = strings.navFinance,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "SPENDLY 3.0 Complete Money Ecosystem",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = spendlyColors.gold
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = spendlyColors.goldContainer,
-                    border = BorderStroke(1.dp, spendlyColors.goldBorder)
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp)
+                .testTag("finance_hub_screen"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp)
+        ) {
+            item(key = "hub_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Score ${health?.score ?: 0}/100",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = spendlyColors.gold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-            }
-        }
-
-        // Net Worth & Health Hero Card
-        item {
-            Surface(
-                onClick = onOpenWealthTools,
-                shape = MaterialTheme.shapes.large,
-                color = Color.Transparent,
-                border = BorderStroke(1.dp, spendlyColors.goldBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("hub_net_worth_card")
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(spendlyColors.balanceCardGradient)
-                        .padding(18.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = strings.netWorth,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = spendlyColors.gold
-                            )
-                            Text(
-                                text = health?.gradeLabel ?: "Healthy",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = spendlyColors.primaryGreen
-                            )
-                        }
+                    Column {
                         Text(
-                            text = MoneyFormatter.format(netWorth?.netWorthMinor ?: 0L, currency),
-                            style = MaterialTheme.typography.headlineLarge.merge(TabularNumberStyle),
+                            text = strings.navFinance,
+                            style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            MiniHeroStat(
-                                label = "Assets",
-                                value = MoneyFormatter.format(netWorth?.totalAssetsMinor ?: 0L, currency),
-                                tint = spendlyColors.income,
-                                modifier = Modifier.weight(1f)
-                            )
-                            MiniHeroStat(
-                                label = "Liabilities",
-                                value = MoneyFormatter.format(netWorth?.totalLiabilitiesMinor ?: 0L, currency),
-                                tint = spendlyColors.expense,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        Text(
+                            text = "SPENDLY Finance Ecosystem",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
+                    SpendlyGlassPill(
+                        text = "Score ${health?.score ?: 0}/100",
+                        tint = spendlyColors.gold,
+                        onClick = onOpenMonthlyRecap
+                    )
                 }
             }
-        }
 
-        // Pending Auto-Track Banner if items awaiting confirmation
-        if (pendingCount > 0) {
-            item {
-                SpendlyCard(
-                    onClick = onOpenAutoTrack,
-                    modifier = Modifier.testTag("hub_pending_autotrack_banner")
+            // Net Worth Hero Glass Bento Card
+            item(key = "hub_net_worth") {
+                Surface(
+                    onClick = onOpenWealthTools,
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, spendlyColors.glassBorderBrush),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("hub_net_worth_card")
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(spendlyColors.balanceCardGradient)
+                            .background(spendlyColors.glassSpecularSheen)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(spendlyColors.goldContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.NotificationsActive,
-                                contentDescription = null,
-                                tint = spendlyColors.gold
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Net Worth",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "Wealth Tools →",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = spendlyColors.gold
+                                )
+                            }
                             Text(
-                                text = "$pendingCount Detected Transaction(s)",
-                                style = MaterialTheme.typography.titleMedium,
+                                text = MoneyFormatter.format(netWorth?.netWorthMinor ?: 0L, currency),
+                                style = MaterialTheme.typography.headlineMedium.merge(TabularNumberStyle),
                                 fontWeight = FontWeight.Bold
                             )
-                            Text(
-                                text = "Tap to review & confirm automatically parsed alerts",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                CompactMetricLabel(
+                                    label = "Assets",
+                                    value = MoneyFormatter.formatCompact(netWorth?.totalAssetsMinor ?: 0L, currency),
+                                    color = spendlyColors.income
+                                )
+                                CompactMetricLabel(
+                                    label = "Liabilities",
+                                    value = MoneyFormatter.formatCompact(netWorth?.totalLiabilitiesMinor ?: 0L, currency),
+                                    color = spendlyColors.expense
+                                )
+                                CompactMetricLabel(
+                                    label = "Receivables",
+                                    value = MoneyFormatter.formatCompact(netWorth?.totalLentReceivableMinor ?: 0L, currency),
+                                    color = spendlyColors.gold
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Grid Rows
-        item {
-            HubTileRow(
-                left = HubTileData(
-                    title = strings.wallets,
-                    subtitle = "${state.wallets.size} accounts • ${MoneyFormatter.format(netWorth?.totalWalletsMinor ?: 0L, currency)}",
-                    icon = Icons.Rounded.AccountBalanceWallet,
-                    tint = spendlyColors.primaryGreen,
-                    testTag = "hub_tile_wallets",
-                    onClick = onOpenWallets
-                ),
-                right = HubTileData(
-                    title = strings.calendar,
-                    subtitle = "Daily spend & due dates",
-                    icon = Icons.Rounded.CalendarMonth,
-                    tint = spendlyColors.gold,
-                    testTag = "hub_tile_calendar",
-                    onClick = onOpenCalendar
-                )
-            )
-        }
+            // Bento Row 1: Wallets | Budgets & Goals
+            item(key = "bento_row_1") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FinanceBentoModuleTile(
+                        title = "Wallets",
+                        metric = MoneyFormatter.formatCompact(totalWalletBalance, currency),
+                        subtitle = "${state.walletBalances.size} account(s)",
+                        icon = Icons.Rounded.AccountBalanceWallet,
+                        accent = spendlyColors.primaryGreen,
+                        onClick = onOpenWallets,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hub_wallets")
+                    )
+                    FinanceBentoModuleTile(
+                        title = "Budgets & Goals",
+                        metric = "${state.allBudgets.size} caps",
+                        subtitle = "${state.savingsGoals.size} savings goal(s)",
+                        icon = Icons.Rounded.PieChart,
+                        accent = spendlyColors.mintGreen,
+                        onClick = onOpenBudgets,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hub_budgets")
+                    )
+                }
+            }
 
-        item {
-            HubTileRow(
-                left = HubTileData(
-                    title = strings.emiLoans,
-                    subtitle = if (activeLoans > 0) "$activeLoans active loan(s)" else "Track loans & prepayments",
-                    icon = Icons.Rounded.AccountBalance,
-                    tint = Color(0xFFFF8A4C),
-                    testTag = "hub_tile_emi",
-                    onClick = onOpenEmiLoans
-                ),
-                right = HubTileData(
-                    title = "${strings.subscriptions} & ${strings.bills}",
-                    subtitle = "${MoneyFormatter.format(monthlySubsAndBills, currency)}/mo",
-                    icon = Icons.Rounded.EventRepeat,
-                    tint = Color(0xFF7C8BFF),
-                    testTag = "hub_tile_subs_bills",
-                    onClick = onOpenSubscriptionsBills
-                )
-            )
-        }
+            // Bento Row 2: EMI & Loans | Subscriptions & Bills
+            item(key = "bento_row_2") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FinanceBentoModuleTile(
+                        title = "EMI & Loans",
+                        metric = "$activeLoans active",
+                        subtitle = "${state.emiOverviews.size} total tracked",
+                        icon = Icons.Rounded.AccountBalance,
+                        accent = spendlyColors.expense,
+                        onClick = onOpenEmiLoans,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hub_emi_loans")
+                    )
+                    FinanceBentoModuleTile(
+                        title = "Bills & Subs",
+                        metric = MoneyFormatter.formatCompact(monthlySubsAndBills, currency),
+                        subtitle = "Monthly recurring",
+                        icon = Icons.Rounded.EventRepeat,
+                        accent = spendlyColors.gold,
+                        onClick = onOpenSubscriptionsBills,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hub_subs_bills")
+                    )
+                }
+            }
 
-        item {
-            HubTileRow(
-                left = HubTileData(
-                    title = "${strings.budgets} & ${strings.savings}",
-                    subtitle = "${state.noSpendSummary.noSpendDaysThisMonth} no-spend days",
-                    icon = Icons.Rounded.Savings,
-                    tint = spendlyColors.mintGreen,
-                    testTag = "hub_tile_budgets",
-                    onClick = onOpenBudgets
-                ),
-                right = HubTileData(
-                    title = "${strings.debts} & ${strings.splitExpense}",
-                    subtitle = "${state.debtRecords.count { !it.isSettled }} open records",
-                    icon = Icons.Rounded.VolunteerActivism,
-                    tint = spendlyColors.gold,
-                    testTag = "hub_tile_wealth",
-                    onClick = onOpenWealthTools
-                )
-            )
-        }
+            // Bento Row 3: Expense Calendar | Wealth & Split Tools
+            item(key = "bento_row_3") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FinanceBentoModuleTile(
+                        title = "Calendar",
+                        metric = "Daily View",
+                        subtitle = "Heatmap & timeline",
+                        icon = Icons.Rounded.CalendarMonth,
+                        accent = spendlyColors.primaryGreen,
+                        onClick = onOpenCalendar,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hub_calendar")
+                    )
+                    FinanceBentoModuleTile(
+                        title = "Wealth & Split",
+                        metric = "${state.debtRecords.size} splits",
+                        subtitle = "Lend, borrow & calc",
+                        icon = Icons.Rounded.VolunteerActivism,
+                        accent = spendlyColors.gold,
+                        onClick = onOpenWealthTools,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hub_wealth_tools")
+                    )
+                }
+            }
 
-        item {
-            HubTileRow(
-                left = HubTileData(
-                    title = strings.autoTrack,
-                    subtitle = if (state.settings.autoTrackingEnabled) "Active • $pendingCount pending" else "SMS & Alert Parser",
-                    icon = Icons.Rounded.NotificationsActive,
-                    tint = Color(0xFF38BDF8),
-                    testTag = "hub_tile_autotrack",
-                    onClick = onOpenAutoTrack
-                ),
-                right = HubTileData(
-                    title = strings.spendlyAi,
-                    subtitle = "Chat, Coach & Receipt Scan",
-                    icon = Icons.Rounded.AutoAwesome,
-                    tint = spendlyColors.primaryGreen,
-                    testTag = "hub_tile_ai",
-                    onClick = onOpenAiHub
-                )
-            )
-        }
+            // Bento Row 4: Auto-Track | Monthly Recap
+            item(key = "bento_row_4") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FinanceBentoModuleTile(
+                        title = "Auto-Track",
+                        metric = if (pendingCount > 0) "$pendingCount pending" else if (state.settings.autoTrackingEnabled) "Active" else "Off",
+                        subtitle = "Smart payment inbox",
+                        icon = Icons.Rounded.NotificationsActive,
+                        accent = if (pendingCount > 0) spendlyColors.warning else spendlyColors.primaryGreen,
+                        onClick = onOpenAutoTrack,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hub_auto_track")
+                    )
+                    FinanceBentoModuleTile(
+                        title = "Monthly Recap",
+                        metric = "Score ${health?.score ?: 0}",
+                        subtitle = "Review & PDF card",
+                        icon = Icons.Rounded.AutoGraph,
+                        accent = spendlyColors.mintGreen,
+                        onClick = onOpenMonthlyRecap,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hub_monthly_recap")
+                    )
+                }
+            }
 
-        item {
-            HubTileRow(
-                left = HubTileData(
-                    title = "Monthly Recap",
-                    subtitle = "Score & AI visual report",
-                    icon = Icons.Rounded.AutoGraph,
-                    tint = spendlyColors.gold,
-                    testTag = "hub_tile_recap",
-                    onClick = onOpenMonthlyRecap
-                ),
-                right = HubTileData(
-                    title = "All Transactions",
-                    subtitle = "${state.allTransactions.size} total entries",
-                    icon = Icons.Rounded.ReceiptLong,
-                    tint = Color(0xFF94A3B8),
-                    testTag = "hub_tile_transactions",
-                    onClick = onOpenTransactions
-                )
-            )
+            // Bento Row 5: Ledger History | Spendly AI (optional)
+            item(key = "bento_row_5") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FinanceBentoModuleTile(
+                        title = "Transactions",
+                        metric = "${state.allTransactions.size}",
+                        subtitle = "Search & filter ledger",
+                        icon = Icons.Rounded.ReceiptLong,
+                        accent = spendlyColors.primaryGreen,
+                        onClick = onOpenTransactions,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hub_transactions")
+                    )
+                    if (state.settings.aiEnabled) {
+                        FinanceBentoModuleTile(
+                            title = "Spendly AI",
+                            metric = "Assistant",
+                            subtitle = "Coach & planner",
+                            icon = Icons.Rounded.AutoAwesome,
+                            accent = spendlyColors.gold,
+                            onClick = onOpenAiHub,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("hub_ai_assistant")
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
         }
     }
 }
 
-private data class HubTileData(
-    val title: String,
-    val subtitle: String,
-    val icon: ImageVector,
-    val tint: Color,
-    val testTag: String,
-    val onClick: () -> Unit
-)
-
 @Composable
-private fun HubTileRow(left: HubTileData, right: HubTileData) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        HubTileCard(data = left, modifier = Modifier.weight(1f))
-        HubTileCard(data = right, modifier = Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun HubTileCard(data: HubTileData, modifier: Modifier = Modifier) {
-    SpendlyCard(
-        onClick = data.onClick,
-        contentPadding = PaddingValues(14.dp),
-        modifier = modifier.testTag(data.testTag)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(data.tint.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = data.icon,
-                contentDescription = data.title,
-                tint = data.tint,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Spacer(Modifier.height(10.dp))
+private fun CompactMetricLabel(
+    label: String,
+    value: String,
+    color: Color
+) {
+    Column {
         Text(
-            text = data.title,
-            style = MaterialTheme.typography.titleSmall,
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall.merge(TabularNumberStyle),
+            fontWeight = FontWeight.Bold,
+            color = color
+        )
+    }
+}
+
+@Composable
+private fun FinanceBentoModuleTile(
+    title: String,
+    metric: String,
+    subtitle: String,
+    icon: ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    SpendlyCard(
+        onClick = onClick,
+        contentPadding = PaddingValues(12.dp),
+        shape = RoundedCornerShape(20.dp),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accent,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = metric,
+            style = MaterialTheme.typography.titleMedium.merge(TabularNumberStyle),
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(2.dp))
         Text(
-            text = data.subtitle,
-            style = MaterialTheme.typography.bodySmall,
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-    }
-}
-
-@Composable
-private fun MiniHeroStat(
-    label: String,
-    value: String,
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
-    ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall.merge(TabularNumberStyle),
-                fontWeight = FontWeight.Bold,
-                color = tint,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
     }
 }

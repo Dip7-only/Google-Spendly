@@ -6,10 +6,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,7 +32,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Assessment
@@ -58,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -108,6 +119,8 @@ import com.example.ui.screens.PermissionManagerScreen
 import com.example.ui.screens.PrivacyLegalHubScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SecuritySettingsScreen
+import com.example.ui.screens.SettingsCategory
+import com.example.ui.screens.SettingsCategoryDetailScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.SubscriptionsBillsScreen
@@ -155,6 +168,7 @@ import java.util.Locale
     val inquiryTypeName: String = SupportInquiryType.GENERAL_SUPPORT.name,
     val focusFaqFirst: Boolean = false
 )
+@Serializable data class SettingsCategoryRoute(val categoryName: String)
 @Serializable data class AiAssistantRoute(val initialTabName: String = AiHubTab.CHAT.name)
 
 private data class NavDestinationItem<T : Any>(
@@ -330,23 +344,22 @@ fun SpendlyRootApp(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = MaterialTheme.colorScheme.background,
                     contentWindowInsets = WindowInsets.safeDrawing,
-                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                    bottomBar = {
-                        if (!useRail && showBottomNav) {
-                            SpendlyBottomNavigationBar(
-                                items = navItems,
-                                isSelected = { route -> currentDestination?.hasRoute(route::class) == true },
-                                onSelectTab = ::navigateToTab,
-                                onAddClick = { openAddSheet(TransactionType.EXPENSE) }
-                            )
-                        }
+                    snackbarHost = {
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier.padding(bottom = if (!useRail && showBottomNav) 86.dp else 8.dp)
+                        )
                     }
                 ) { innerPadding ->
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(innerPadding)
+                            .padding(
+                                top = innerPadding.calculateTopPadding(),
+                                bottom = if (!useRail && showBottomNav) 0.dp else innerPadding.calculateBottomPadding()
+                            )
                     ) {
+                    Row(modifier = Modifier.fillMaxSize()) {
                         if (useRail) {
                             NavigationRail(
                                 containerColor = MaterialTheme.colorScheme.surface,
@@ -421,6 +434,10 @@ fun SpendlyRootApp(
                         NavHost(
                             navController = navController,
                             startDestination = HomeRoute,
+                            enterTransition = { fadeIn(animationSpec = tween(170)) },
+                            exitTransition = { fadeOut(animationSpec = tween(140)) },
+                            popEnterTransition = { fadeIn(animationSpec = tween(170)) },
+                            popExitTransition = { fadeOut(animationSpec = tween(140)) },
                             modifier = Modifier.weight(1f)
                         ) {
                             composable<HomeRoute> {
@@ -560,14 +577,14 @@ fun SpendlyRootApp(
                                     onSelectPeriod = viewModel::selectReportPeriod,
                                     onShiftPeriod = viewModel::shiftReportPeriod,
                                     onSelectMember = viewModel::selectReportMember,
-                                    onBuildCsv = viewModel::buildCsvExportContent,
-                                    onBuildExcel = viewModel::buildExcelExportContent,
-                                    onGeneratePdfFile = {
-                                        viewModel.generateReportPdfCacheFile(aiViewModel.currentReportNarrative())
+                                    onDefaultExportConfig = viewModel::defaultExportConfigForCurrentReport,
+                                    onWritePreparedExport = { cfg, fmt, out ->
+                                        viewModel.writePreparedExportToStream(cfg, fmt, out, aiViewModel.currentReportNarrative())
                                     },
-                                    onWritePdfToStream = { out ->
-                                        viewModel.writeReportPdfToStream(out, aiViewModel.currentReportNarrative())
+                                    onGenerateShareExportFile = { cfg, fmt ->
+                                        viewModel.generatePreparedExportCacheFile(cfg, fmt, aiViewModel.currentReportNarrative())
                                     },
+                                    onOpenExportCenter = { navigateSubScreen(ExportDataRoute) },
                                     onNavigateToHistory = { navigateSubScreen(TransactionsRoute) },
                                     onEditTransaction = { tx ->
                                         editingTransaction = tx
@@ -594,13 +611,15 @@ fun SpendlyRootApp(
 
                             composable<SettingsRoute> {
                                 val updateSubtitle = when (val cs = updateState.checkState) {
-                                    is UpdateCheckState.UpdateAvailable -> "Update available: v${cs.release.versionName} • Tap to view release notes"
+                                    is UpdateCheckState.UpdateAvailable -> "Update available: v${cs.release.versionName}"
                                     is UpdateCheckState.UpToDate -> "v${updateState.installedVersionName} • Up to date"
-                                    is UpdateCheckState.Checking -> "Checking official GitHub Releases..."
-                                    else -> "v${updateState.installedVersionName} • Check official GitHub Releases"
+                                    is UpdateCheckState.Checking -> "Checking GitHub Releases..."
+                                    else -> "v${updateState.installedVersionName} • Check Releases"
                                 }
                                 SettingsScreen(
                                     state = state,
+                                    appUpdateSubtitle = updateSubtitle,
+                                    onOpenCategory = { cat -> navigateSubScreen(SettingsCategoryRoute(cat.name)) },
                                     onOpenExportData = { navigateSubScreen(ExportDataRoute) },
                                     onOpenBackupRestore = { navigateSubScreen(BackupRestoreRoute) },
                                     onOpenManageData = { navigateSubScreen(ManageFinancialDataRoute) },
@@ -634,7 +653,62 @@ fun SpendlyRootApp(
                                     },
                                     onOpenAppUpdates = { navigateSubScreen(AppUpdateRoute) },
                                     onOpenAboutSpendly = { navigateSubScreen(AboutSpendlyRoute) },
+                                    onOpenAutoTrack = { navigateSubScreen(AutoTrackRoute) },
+                                    onOpenAiAssistant = { openAiHub(AiHubTab.CHAT) },
+                                    onAddMember = viewModel::addFamilyMember,
+                                    onUpdateMember = viewModel::updateFamilyMember,
+                                    onDeleteMember = viewModel::deleteFamilyMember
+                                )
+                            }
+
+                            composable<SettingsCategoryRoute> { backStack ->
+                                val args = backStack.toRoute<SettingsCategoryRoute>()
+                                val category = SettingsCategory.entries.firstOrNull { it.name == args.categoryName }
+                                    ?: SettingsCategory.PREFERENCES
+                                val updateSubtitle = when (val cs = updateState.checkState) {
+                                    is UpdateCheckState.UpdateAvailable -> "Update available: v${cs.release.versionName}"
+                                    is UpdateCheckState.UpToDate -> "v${updateState.installedVersionName} • Up to date"
+                                    is UpdateCheckState.Checking -> "Checking GitHub Releases..."
+                                    else -> "v${updateState.installedVersionName} • Check Releases"
+                                }
+                                SettingsCategoryDetailScreen(
+                                    category = category,
+                                    state = state,
                                     appUpdateSubtitle = updateSubtitle,
+                                    onBack = { navController.popBackStack() },
+                                    onOpenExportData = { navigateSubScreen(ExportDataRoute) },
+                                    onOpenBackupRestore = { navigateSubScreen(BackupRestoreRoute) },
+                                    onOpenManageData = { navigateSubScreen(ManageFinancialDataRoute) },
+                                    onOpenSecuritySettings = { navigateSubScreen(SecuritySettingsRoute) },
+                                    onOpenPermissionManager = { navigateSubScreen(PermissionManagerRoute) },
+                                    onOpenPrivacyLegalHub = { navigateSubScreen(PrivacyLegalHubRoute) },
+                                    onOpenLegalDocument = { doc -> navigateSubScreen(LegalDocumentRoute(doc.name)) },
+                                    onOpenHelpFaq = {
+                                        navigateSubScreen(
+                                            SupportCenterRoute(
+                                                inquiryTypeName = SupportInquiryType.GENERAL_SUPPORT.name,
+                                                focusFaqFirst = true
+                                            )
+                                        )
+                                    },
+                                    onOpenContactSupport = {
+                                        navigateSubScreen(
+                                            SupportCenterRoute(
+                                                inquiryTypeName = SupportInquiryType.GENERAL_SUPPORT.name,
+                                                focusFaqFirst = false
+                                            )
+                                        )
+                                    },
+                                    onOpenReportProblem = {
+                                        navigateSubScreen(
+                                            SupportCenterRoute(
+                                                inquiryTypeName = SupportInquiryType.BUG_REPORT.name,
+                                                focusFaqFirst = false
+                                            )
+                                        )
+                                    },
+                                    onOpenAppUpdates = { navigateSubScreen(AppUpdateRoute) },
+                                    onOpenAboutSpendly = { navigateSubScreen(AboutSpendlyRoute) },
                                     onSetCurrency = viewModel::setCurrency,
                                     onSetTheme = viewModel::setTheme,
                                     onSetAppLanguage = viewModel::setAppLanguage,
@@ -666,15 +740,14 @@ fun SpendlyRootApp(
                                 ExportDataCenterScreen(
                                     state = state,
                                     onBack = { navController.popBackStack() },
-                                    onBuildAllCsv = viewModel::buildAllTransactionsCsv,
-                                    onBuildIncomeCsv = viewModel::buildIncomeCsv,
-                                    onBuildExpenseCsv = viewModel::buildExpenseCsv,
+                                    onWritePreparedExport = { cfg, fmt, out ->
+                                        viewModel.writePreparedExportToStream(cfg, fmt, out, aiViewModel.currentReportNarrative())
+                                    },
+                                    onGenerateShareExportFile = { cfg, fmt ->
+                                        viewModel.generatePreparedExportCacheFile(cfg, fmt, aiViewModel.currentReportNarrative())
+                                    },
                                     onBuildCategoriesCsv = viewModel::buildCategoriesCsv,
                                     onBuildBudgetsCsv = viewModel::buildBudgetsCsv,
-                                    onBuildExcel = viewModel::buildExcelExportContent,
-                                    onWritePdfToStream = { out ->
-                                        viewModel.writeReportPdfToStream(out, aiViewModel.currentReportNarrative())
-                                    },
                                     onStartCsvImport = viewModel::startCsvPreview,
                                     onMessage = viewModel::notifyMessage
                                 )
@@ -978,6 +1051,21 @@ fun SpendlyRootApp(
                             }
                         }
                     }
+
+                    // Floating Pill-Shaped Liquid Glass Bottom Navigation
+                    if (!useRail && showBottomNav) {
+                        SpendlyBottomNavigationBar(
+                            items = navItems,
+                            isSelected = { route -> currentDestination?.hasRoute(route::class) == true },
+                            onSelectTab = ::navigateToTab,
+                            onAddClick = { openAddSheet(TransactionType.EXPENSE) },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 18.dp, vertical = 12.dp)
+                        )
+                    }
+                    }
                 }
             }
 
@@ -1043,72 +1131,101 @@ private fun SpendlyBottomNavigationBar(
     items: List<NavDestinationItem<out Any>>,
     isSelected: (Any) -> Boolean,
     onSelectTab: (Any) -> Unit,
-    onAddClick: () -> Unit
+    onAddClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val spendlyColors = LocalSpendlyColors.current
+    val addInteraction = remember { MutableInteractionSource() }
+    val addPressed by addInteraction.collectIsPressedAsState()
+    val addScale by animateFloatAsState(
+        targetValue = if (addPressed) 0.90f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "add_pill_scale"
+    )
+
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, spendlyColors.cardBorder),
-        shadowElevation = 10.dp
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 460.dp)
+            .shadow(
+                elevation = if (spendlyColors.isDark) 16.dp else 14.dp,
+                shape = RoundedCornerShape(34.dp),
+                ambientColor = Color.Black.copy(alpha = 0.28f),
+                spotColor = Color.Black.copy(alpha = 0.25f)
+            )
+            .testTag("floating_pill_bottom_nav"),
+        shape = RoundedCornerShape(34.dp),
+        color = spendlyColors.navPillBackground,
+        border = BorderStroke(1.dp, spendlyColors.navPillBorderBrush)
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .height(74.dp)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceAround
+                .background(spendlyColors.glassSpecularSheen)
         ) {
-            val leftItems = items.take(2)
-            val rightItems = items.drop(2)
-
-            leftItems.forEach { item ->
-                BottomNavSlot(
-                    item = item,
-                    selected = isSelected(item.route),
-                    onClick = { onSelectTab(item.route) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            // Center prominent Emerald-to-Mint circular Add CTA
-            Column(
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onAddClick
-                    )
-                    .testTag("nav_add_button"),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(50.dp)
-                        .shadow(8.dp, CircleShape, ambientColor = spendlyColors.primaryGreen, spotColor = spendlyColors.primaryGreen)
-                        .clip(CircleShape)
-                        .background(spendlyColors.emeraldGradient),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Add",
-                        tint = Color(0xFF031A12),
-                        modifier = Modifier.size(28.dp)
+                val leftItems = items.take(2)
+                val rightItems = items.drop(2)
+
+                leftItems.forEach { item ->
+                    BottomNavSlot(
+                        item = item,
+                        selected = isSelected(item.route),
+                        onClick = { onSelectTab(item.route) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
-            }
 
-            rightItems.forEach { item ->
-                BottomNavSlot(
-                    item = item,
-                    selected = isSelected(item.route),
-                    onClick = { onSelectTab(item.route) },
-                    modifier = Modifier.weight(1f)
-                )
+                // Prominent Central Emerald Circular Add Button
+                Box(
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .clickable(
+                            interactionSource = addInteraction,
+                            indication = null,
+                            onClick = onAddClick
+                        )
+                        .testTag("nav_add_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .scale(addScale)
+                            .shadow(
+                                elevation = 8.dp,
+                                shape = CircleShape,
+                                ambientColor = spendlyColors.primaryGreen,
+                                spotColor = spendlyColors.primaryGreen
+                            )
+                            .clip(CircleShape)
+                            .background(spendlyColors.emeraldGradient),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Add transaction",
+                            tint = Color(0xFF031A12),
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+
+                rightItems.forEach { item ->
+                    BottomNavSlot(
+                        item = item,
+                        selected = isSelected(item.route),
+                        onClick = { onSelectTab(item.route) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -1122,13 +1239,24 @@ private fun BottomNavSlot(
     modifier: Modifier = Modifier
 ) {
     val spendlyColors = LocalSpendlyColors.current
-    val tint = if (selected) spendlyColors.primaryGreen else MaterialTheme.colorScheme.onSurfaceVariant
+    val pillBg by animateColorAsState(
+        targetValue = if (selected) spendlyColors.navActivePill else Color.Transparent,
+        animationSpec = tween(220),
+        label = "nav_pill_bg"
+    )
+    val contentTint by animateColorAsState(
+        targetValue = if (selected) spendlyColors.primaryGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(220),
+        label = "nav_pill_tint"
+    )
 
     Column(
         modifier = modifier
-            .height(64.dp)
-            .clip(MaterialTheme.shapes.small)
+            .height(50.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(pillBg)
             .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp)
             .testTag(item.testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -1136,15 +1264,15 @@ private fun BottomNavSlot(
         Icon(
             imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
             contentDescription = item.label,
-            tint = tint,
-            modifier = Modifier.size(24.dp)
+            tint = contentTint,
+            modifier = Modifier.size(22.dp)
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             text = item.label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = tint,
+            color = contentTint,
             maxLines = 1
         )
     }

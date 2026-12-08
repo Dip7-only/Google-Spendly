@@ -153,21 +153,20 @@ fun AboutSpendlyScreen(
             }
         }
 
-        // What's New in 5.0.0
+        // What's New in 5.1.0
         item {
             SpendlyCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.NewReleases, contentDescription = null, tint = spendlyColors.goldAccent)
                     Spacer(Modifier.width(8.dp))
-                    Text("What's New in Version 5.0.0", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("What's New in Version 5.1.0", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(8.dp))
                 val highlights = listOf(
-                    "Privacy & Legal Center with Privacy Policy (DPDP Act 2023 & Rules 2025 disclosures), Terms & Conditions, Financial Disclaimer, Data Collection & Usage, Third-Party Services, and Open-Source Licences.",
-                    "Privacy Controls with policy version tracking and one-tap optional consent management.",
-                    "Data Management Center with targeted CSV exports (All, Income, Expenses, Categories, Budgets), PDF reports, cache clearing, selective transaction deletion, and full duplicate-safe backup merge.",
-                    "Upgraded Security Center (6-digit PIN + Fingerprint-only unlock, Auto-Lock & live protection status) and transparent Permission Manager.",
-                    "Dedicated Support Center with Help & FAQ, Bug/Feedback reporting, and privacy-safe diagnostics."
+                    "Complete Bento Grid + Liquid Glass UI redesign across Dashboard, Finance Hub, Reports, and Settings with cleaner spacing and zero overcrowding.",
+                    "New Floating Pill-Shaped Bottom Navigation bar with frosted glass depth, animated active tab highlight, and central Emerald Add action.",
+                    "Compact 7-Category Settings architecture with instant Settings Search so every preference, security option, legal page, and data tool is effortless to reach.",
+                    "Rebuilt Export Report Engine supporting real multi-page PDF, genuine OOXML Excel (.xlsx), and UTF-8 BOM CSV exports with 6 report types, 5 filters, and native Android Share Sheet."
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     highlights.forEach { bullet ->

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Version tag / existing GitHub Release to attach APK to (e.g. v5.0.0)'
+        description: 'Version tag / existing GitHub Release to attach APK to (e.g. v5.1.0)'
         required: true
-        default: 'v5.0.0'
+        default: 'v5.1.0'
       publish_to_release:
         description: 'Upload signed APK, AAB & release-manifest.json to the GitHub Release'
         required: false
@@ -18,7 +18,7 @@ on:
       release_notes:
         description: 'Optional release summary shown inside SPENDLY update dialog'
         required: false
-        default: 'SPENDLY 5.0.0 — Privacy & Legal Center (DPDP Act 2023 / Rules 2025 disclosures), Data Management Center (CSV/PDF export, backup & selective deletion), Security Center, Permission Manager, Support Center & About SPENDLY.'
+        default: 'SPENDLY 5.1.0 — Bento Grid + Liquid Glass UI redesign, Floating Pill Bottom Navigation, compact 7-category Settings with live search, and completely fixed PDF / Excel (.xlsx) / CSV Report Export Engine with filters & Share Sheet.'
 
 permissions:
   contents: write
@@ -183,6 +183,8 @@ jobs:
       - name: Run SPENDLY JVM Unit Tests
         run: >
           gradle :app:testDebugUnitTest
+          --tests "com.example.Spendly51ExportAndDesignTest"
+          --tests "com.example.Spendly50PrivacyDataAndSupportTest"
           --tests "com.example.Spendly40ReleaseUpdateTest"
           --tests "com.example.Spendly40SecurityAndSyncTest"
           --tests "com.example.Spendly30DomainTest"

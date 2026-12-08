@@ -17,6 +17,7 @@ import com.example.domain.model.ThemePreference
 
 @Immutable
 data class SpendlySemanticColors(
+    val isDark: Boolean,
     val income: Color,
     val expense: Color,
     val warning: Color,
@@ -27,6 +28,13 @@ data class SpendlySemanticColors(
     val goldBorder: Color,
     val secondarySurface: Color,
     val cardBorder: Color,
+    val glassSurface: Color,
+    val glassSurfaceElevated: Color,
+    val glassBorderBrush: Brush,
+    val glassSpecularSheen: Brush,
+    val navPillBackground: Color,
+    val navPillBorderBrush: Brush,
+    val navActivePill: Color,
     val emeraldGradient: Brush,
     val goldGradient: Brush,
     val balanceCardGradient: Brush
@@ -36,6 +44,7 @@ data class SpendlySemanticColors(
 
 val LocalSpendlyColors = staticCompositionLocalOf {
     SpendlySemanticColors(
+        isDark = true,
         income = SpendlyPrimaryGreen,
         expense = SpendlyExpenseRed,
         warning = SpendlyWarningAmber,
@@ -46,10 +55,17 @@ val LocalSpendlyColors = staticCompositionLocalOf {
         goldBorder = SpendlyGoldBorder,
         secondarySurface = SpendlySecondarySurface,
         cardBorder = SpendlyCardBorder,
+        glassSurface = DarkGlassSurface,
+        glassSurfaceElevated = DarkGlassSurfaceElevated,
+        glassBorderBrush = Brush.verticalGradient(listOf(DarkGlassBorderTop, DarkGlassBorderBottom)),
+        glassSpecularSheen = Brush.verticalGradient(listOf(Color(0x16FFFFFF), Color.Transparent)),
+        navPillBackground = DarkNavPillBg,
+        navPillBorderBrush = Brush.verticalGradient(listOf(DarkNavPillBorder, Color(0x12FFFFFF))),
+        navActivePill = DarkNavActivePill,
         emeraldGradient = Brush.horizontalGradient(listOf(SpendlyPrimaryGreen, SpendlyMintGreen)),
         goldGradient = Brush.horizontalGradient(listOf(SpendlyGold, SpendlyGoldBright)),
         balanceCardGradient = Brush.linearGradient(
-            listOf(Color(0xFF0D2624), SpendlyCardBackground, Color(0xFF1A1912))
+            listOf(Color(0xFF0A2722), Color(0xFF102030), Color(0xFF1A1B12))
         )
     )
 }
@@ -105,10 +121,10 @@ private val SpendlyLightColorScheme = lightColorScheme(
 )
 
 private val SpendlyShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
     large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraLarge = RoundedCornerShape(30.dp)
 )
 
 @Composable
@@ -125,6 +141,7 @@ fun SpendlyTheme(
     val colorScheme = if (useDark) SpendlyDarkColorScheme else SpendlyLightColorScheme
     val semanticColors = if (useDark) {
         SpendlySemanticColors(
+            isDark = true,
             income = SpendlyPrimaryGreen,
             expense = SpendlyExpenseRed,
             warning = SpendlyWarningAmber,
@@ -135,14 +152,22 @@ fun SpendlyTheme(
             goldBorder = SpendlyGoldBorder,
             secondarySurface = SpendlySecondarySurface,
             cardBorder = SpendlyCardBorder,
+            glassSurface = DarkGlassSurface,
+            glassSurfaceElevated = DarkGlassSurfaceElevated,
+            glassBorderBrush = Brush.verticalGradient(listOf(DarkGlassBorderTop, DarkGlassBorderBottom)),
+            glassSpecularSheen = Brush.verticalGradient(listOf(Color(0x16FFFFFF), Color.Transparent)),
+            navPillBackground = DarkNavPillBg,
+            navPillBorderBrush = Brush.verticalGradient(listOf(DarkNavPillBorder, Color(0x12FFFFFF))),
+            navActivePill = DarkNavActivePill,
             emeraldGradient = Brush.horizontalGradient(listOf(SpendlyPrimaryGreen, SpendlyMintGreen)),
             goldGradient = Brush.horizontalGradient(listOf(SpendlyGold, SpendlyGoldBright)),
             balanceCardGradient = Brush.linearGradient(
-                listOf(Color(0xFF0C2723), SpendlyCardBackground, Color(0xFF1C180E))
+                listOf(Color(0xFF0A2722), Color(0xFF102030), Color(0xFF1A1B12))
             )
         )
     } else {
         SpendlySemanticColors(
+            isDark = false,
             income = LightPrimaryGreen,
             expense = LightExpenseRed,
             warning = LightWarningAmber,
@@ -153,10 +178,17 @@ fun SpendlyTheme(
             goldBorder = LightGoldBorder,
             secondarySurface = LightSecondarySurface,
             cardBorder = LightCardBorder,
+            glassSurface = LightGlassSurface,
+            glassSurfaceElevated = LightGlassSurfaceElevated,
+            glassBorderBrush = Brush.verticalGradient(listOf(LightGlassBorderTop, LightGlassBorderBottom)),
+            glassSpecularSheen = Brush.verticalGradient(listOf(Color(0x55FFFFFF), Color.Transparent)),
+            navPillBackground = LightNavPillBg,
+            navPillBorderBrush = Brush.verticalGradient(listOf(Color(0xFFFFFFFF), LightNavPillBorder)),
+            navActivePill = LightNavActivePill,
             emeraldGradient = Brush.horizontalGradient(listOf(LightPrimaryGreen, LightMintGreen)),
             goldGradient = Brush.horizontalGradient(listOf(LightGold, Color(0xFFD6A428))),
             balanceCardGradient = Brush.linearGradient(
-                listOf(Color(0xFFE0F8EE), LightCardBackground, Color(0xFFFCF4DF))
+                listOf(Color(0xFFDCF6EB), Color(0xFFFFFFFF), Color(0xFFFAF2DD))
             )
         )
     }

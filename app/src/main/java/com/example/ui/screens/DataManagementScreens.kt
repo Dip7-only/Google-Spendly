@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,30 +16,38 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +57,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,80 +74,184 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.export.ExportFileHelper
+import com.example.data.export.ExportFilterConfig
+import com.example.data.export.ExportFormat
+import com.example.data.export.ExportReportType
+import com.example.data.export.PreparedExportReport
+import com.example.data.export.ReportExportEngine
 import com.example.domain.model.TransactionType
 import com.example.domain.util.DateUtils
 import com.example.domain.util.MoneyFormatter
 import com.example.ui.components.ConfirmationDialog
 import com.example.ui.components.SpendlyCard
+import com.example.ui.components.SpendlyCompactTopBar
+import com.example.ui.components.SpendlyGlassPill
 import com.example.ui.theme.LocalSpendlyColors
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.viewmodel.SpendlyUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.OutputStream
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneOffset
 import java.util.Date
 import java.util.Locale
 
-private enum class CsvExportKind(val fileNamePrefix: String, val label: String) {
-    ALL_TRANSACTIONS("SPENDLY_Transactions", "All transactions"),
-    INCOME("SPENDLY_Income", "Income records"),
-    EXPENSES("SPENDLY_Expenses", "Expense records"),
+private enum class ExtraCsvExportKind(val fileNamePrefix: String, val label: String) {
     CATEGORIES("SPENDLY_Categories", "Categories"),
     BUDGETS("SPENDLY_Budgets", "Budgets")
 }
 
+private enum class DatePreset(val label: String) {
+    ALL_TIME("All Time"),
+    THIS_MONTH("This Month"),
+    LAST_3_MONTHS("Last 3M"),
+    THIS_YEAR("This Year")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExportDataCenterScreen(
     state: SpendlyUiState,
     onBack: () -> Unit,
-    onBuildAllCsv: () -> String,
-    onBuildIncomeCsv: () -> String,
-    onBuildExpenseCsv: () -> String,
+    onWritePreparedExport: suspend (ExportFilterConfig, ExportFormat, OutputStream) -> Result<PreparedExportReport>,
+    onGenerateShareExportFile: suspend (ExportFilterConfig, ExportFormat) -> Result<Pair<File, PreparedExportReport>>,
     onBuildCategoriesCsv: () -> String,
     onBuildBudgetsCsv: () -> String,
-    onBuildExcel: () -> String?,
-    onWritePdfToStream: (OutputStream) -> Boolean,
     onStartCsvImport: (String) -> Unit,
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val spendlyColors = LocalSpendlyColors.current
+    val currency = state.settings.currency
 
-    var pendingCsvKind by remember { mutableStateOf<CsvExportKind?>(null) }
+    var reportType by remember { mutableStateOf(ExportReportType.ALL_TRANSACTIONS) }
+    var activePreset by remember { mutableStateOf<DatePreset?>(DatePreset.ALL_TIME) }
+    var startEpochDay by remember { mutableStateOf<Long?>(null) }
+    var endEpochDay by remember { mutableStateOf<Long?>(null) }
+    var typeFilter by remember { mutableStateOf<TransactionType?>(null) }
+    var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
+    var selectedMemberId by remember { mutableStateOf<Long?>(null) }
+
+    var showStartDatePicker by remember { mutableStateOf(false) }
+    var showEndDatePicker by remember { mutableStateOf(false) }
+    var showCategoryMenu by remember { mutableStateOf(false) }
+    var showMemberMenu by remember { mutableStateOf(false) }
+
+    var pendingExtraCsvKind by remember { mutableStateOf<ExtraCsvExportKind?>(null) }
     var isBusy by remember { mutableStateOf(false) }
-
-    val incomeCount = remember(state.allTransactions) {
-        state.allTransactions.count { it.transaction.type == TransactionType.INCOME }
-    }
-    val expenseCount = remember(state.allTransactions) {
-        state.allTransactions.count { it.transaction.type == TransactionType.EXPENSE }
-    }
     val stamp = remember { SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()) }
 
-    val csvCreateLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/csv")
+    val activeConfig = remember(reportType, startEpochDay, endEpochDay, typeFilter, selectedCategoryId, selectedMemberId) {
+        ExportFilterConfig(
+            reportType = reportType,
+            startEpochDay = startEpochDay,
+            endEpochDay = endEpochDay,
+            transactionType = when (reportType) {
+                ExportReportType.INCOME_REPORT -> TransactionType.INCOME
+                ExportReportType.EXPENSE_REPORT -> TransactionType.EXPENSE
+                else -> typeFilter
+            },
+            categoryId = selectedCategoryId,
+            memberId = selectedMemberId
+        )
+    }
+
+    val previewReport = remember(state.allTransactions, state.categories, state.members, currency, activeConfig) {
+        ReportExportEngine.buildPreparedReport(
+            allTransactions = state.allTransactions,
+            categories = state.categories,
+            members = state.members,
+            currency = currency,
+            config = activeConfig
+        )
+    }
+
+    fun applyDatePreset(preset: DatePreset) {
+        activePreset = preset
+        val today = LocalDate.now()
+        when (preset) {
+            DatePreset.ALL_TIME -> {
+                startEpochDay = null
+                endEpochDay = null
+            }
+            DatePreset.THIS_MONTH -> {
+                val (s, e) = DateUtils.monthRange(YearMonth.from(today))
+                startEpochDay = s
+                endEpochDay = e
+            }
+            DatePreset.LAST_3_MONTHS -> {
+                startEpochDay = today.minusMonths(3).toEpochDay()
+                endEpochDay = today.toEpochDay()
+            }
+            DatePreset.THIS_YEAR -> {
+                val (s, e) = DateUtils.yearRange(today.year)
+                startEpochDay = s
+                endEpochDay = e
+            }
+        }
+    }
+
+    fun saveFormattedReport(format: ExportFormat, uri: android.net.Uri?) {
+        if (uri == null) return
+        scope.launch {
+            isBusy = true
+            var count = 0
+            val result = runCatching {
+                val resolver = context.contentResolver
+                val stream = runCatching { resolver.openOutputStream(uri, "wt") }.getOrNull()
+                    ?: resolver.openOutputStream(uri)
+                    ?: error("Storage destination unavailable")
+                stream.use { out ->
+                    count = onWritePreparedExport(activeConfig, format, out).getOrThrow().transactions.size
+                    out.flush()
+                }
+            }
+            isBusy = false
+            result.onSuccess {
+                onMessage("${format.displayLabel} saved ($count record${if (count == 1) "" else "s"})")
+            }.onFailure { err ->
+                onMessage("${format.displayLabel} export failed: ${err.localizedMessage ?: "Write error"}")
+            }
+        }
+    }
+
+    val savePdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFormat.PDF.mimeType)
+    ) { uri -> saveFormattedReport(ExportFormat.PDF, uri) }
+
+    val saveXlsxLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFormat.XLSX.mimeType)
+    ) { uri -> saveFormattedReport(ExportFormat.XLSX, uri) }
+
+    val saveCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFormat.CSV.mimeType)
+    ) { uri -> saveFormattedReport(ExportFormat.CSV, uri) }
+
+    val extraCsvCreateLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(ExportFormat.CSV.mimeType)
     ) { uri ->
-        val kind = pendingCsvKind
-        pendingCsvKind = null
+        val kind = pendingExtraCsvKind
+        pendingExtraCsvKind = null
         if (uri != null && kind != null) {
             isBusy = true
             scope.launch {
                 val content = when (kind) {
-                    CsvExportKind.ALL_TRANSACTIONS -> onBuildAllCsv()
-                    CsvExportKind.INCOME -> onBuildIncomeCsv()
-                    CsvExportKind.EXPENSES -> onBuildExpenseCsv()
-                    CsvExportKind.CATEGORIES -> onBuildCategoriesCsv()
-                    CsvExportKind.BUDGETS -> onBuildBudgetsCsv()
+                    ExtraCsvExportKind.CATEGORIES -> onBuildCategoriesCsv()
+                    ExtraCsvExportKind.BUDGETS -> onBuildBudgetsCsv()
                 }
                 val result = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            out.write(content.toByteArray(Charsets.UTF_8))
-                        } ?: error("Could not open output stream")
+                    ExportFileHelper.writeToSafUri(context, uri) { out ->
+                        out.write(('\uFEFF' + content).toByteArray(Charsets.UTF_8))
                     }
                 }
                 isBusy = false
@@ -145,54 +259,6 @@ fun ExportDataCenterScreen(
                     onMessage("${kind.label} exported as CSV")
                 }.onFailure { err ->
                     onMessage("CSV export failed: ${err.localizedMessage ?: "Write error"}")
-                }
-            }
-        }
-    }
-
-    val pdfCreateLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/pdf")
-    ) { uri ->
-        if (uri != null) {
-            isBusy = true
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            onWritePdfToStream(out)
-                        } ?: false
-                    }.getOrDefault(false)
-                }
-                isBusy = false
-                if (ok) {
-                    onMessage("Financial report PDF saved successfully")
-                } else {
-                    onMessage("PDF export failed — add at least one transaction or try again")
-                }
-            }
-        }
-    }
-
-    val excelCreateLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/vnd.ms-excel")
-    ) { uri ->
-        if (uri != null) {
-            isBusy = true
-            scope.launch {
-                val workbook = onBuildExcel()
-                val result = withContext(Dispatchers.IO) {
-                    runCatching {
-                        require(!workbook.isNullOrBlank()) { "No report data available yet" }
-                        context.contentResolver.openOutputStream(uri)?.use { out ->
-                            out.write(workbook.toByteArray(Charsets.UTF_8))
-                        } ?: error("Could not open output stream")
-                    }
-                }
-                isBusy = false
-                result.onSuccess {
-                    onMessage("Excel financial workbook exported")
-                }.onFailure { err ->
-                    onMessage("Excel export failed: ${err.localizedMessage ?: "Write error"}")
                 }
             }
         }
@@ -217,158 +283,587 @@ fun ExportDataCenterScreen(
         }
     }
 
-    fun launchCsvExport(kind: CsvExportKind, recordCount: Int) {
-        if (recordCount <= 0) {
-            onMessage("No ${kind.label.lowercase()} available to export yet")
-            return
+    fun triggerSave(format: ExportFormat) {
+        val suggested = "${previewReport.suggestedFileBaseName}.${format.extension}"
+        when (format) {
+            ExportFormat.PDF -> savePdfLauncher.launch(suggested)
+            ExportFormat.XLSX -> saveXlsxLauncher.launch(suggested)
+            ExportFormat.CSV -> saveCsvLauncher.launch(suggested)
         }
-        pendingCsvKind = kind
-        csvCreateLauncher.launch("${kind.fileNamePrefix}_$stamp.csv")
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("export_data_center_screen"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("export_data_back")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+    fun triggerShare(format: ExportFormat) {
+        scope.launch {
+            isBusy = true
+            val result = onGenerateShareExportFile(activeConfig, format)
+            isBusy = false
+            result.onSuccess { (file, _) ->
+                ExportFileHelper.shareExportedFile(
+                    context = context,
+                    file = file,
+                    mimeType = format.mimeType,
+                    chooserTitle = "Share SPENDLY ${format.displayLabel}"
+                ).onFailure { err ->
+                    onMessage(err.localizedMessage ?: "Could not open Share Sheet")
                 }
-                Spacer(Modifier.width(6.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Export Financial Data", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "Offline CSV, PDF & Excel exports saved directly via Android file picker",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (isBusy) {
-                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                }
+            }.onFailure { err ->
+                onMessage("Could not prepare ${format.displayLabel}: ${err.localizedMessage ?: "IO error"}")
             }
         }
+    }
 
-        // Primary Transaction & PDF Exports
-        item {
-            SpendlyCard {
-                Text("Reports & Complete Ledger", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(10.dp))
+    val selectedCategoryName = selectedCategoryId?.let { id ->
+        state.categories.firstOrNull { it.id == id }?.name
+    } ?: "All Categories"
+    val selectedMemberName = selectedMemberId?.let { id ->
+        state.members.firstOrNull { it.id == id }?.name
+    } ?: "All Members"
 
-                ExportOptionRow(
-                    icon = Icons.Rounded.TableChart,
-                    iconTint = spendlyColors.primaryGreen,
-                    title = "Export All Transactions (CSV)",
-                    subtitle = "${state.allTransactions.size} total entries with categories, payment modes & duplicate hashes",
-                    actionLabel = "CSV",
-                    enabled = !isBusy,
-                    testTag = "export_all_csv_button",
-                    onClick = { launchCsvExport(CsvExportKind.ALL_TRANSACTIONS, state.allTransactions.size) }
-                )
-                HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 8.dp))
-                ExportOptionRow(
-                    icon = Icons.Rounded.PictureAsPdf,
-                    iconTint = spendlyColors.expense,
-                    title = "Export Financial Report (PDF)",
-                    subtitle = "Formatted summary for ${state.analyticsReport?.periodLabel ?: "Current Period"} with category charts",
-                    actionLabel = "PDF",
-                    enabled = !isBusy,
-                    testTag = "export_report_pdf_button",
-                    onClick = {
-                        if (state.analyticsReport == null) {
-                            onMessage("Report summary is still loading. Try again in a moment.")
-                        } else {
-                            pdfCreateLauncher.launch("SPENDLY_Financial_Report_$stamp.pdf")
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp)
+                .testTag("export_data_center_screen"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "export_top_bar") {
+                SpendlyCompactTopBar(
+                    title = "Export Reports",
+                    subtitle = "Real PDF, Excel (.xlsx) & CSV with filters",
+                    onBack = onBack,
+                    trailing = {
+                        if (isBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                strokeWidth = 2.dp,
+                                color = spendlyColors.primaryGreen
+                            )
                         }
                     }
                 )
-                HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 8.dp))
-                ExportOptionRow(
-                    icon = Icons.Rounded.AccountBalanceWallet,
-                    iconTint = spendlyColors.goldAccent,
-                    title = "Export Full Excel Workbook (.xls)",
-                    subtitle = "Multi-sheet ledger with transactions, wallets, EMIs, subscriptions & bills",
-                    actionLabel = "XLS",
-                    enabled = !isBusy,
-                    testTag = "export_excel_button",
-                    onClick = { excelCreateLauncher.launch("SPENDLY_Workbook_$stamp.xls") }
+            }
+
+            // 1. Report Type Selector (All 6 types)
+            item(key = "report_type_selector") {
+                SpendlyCard(contentPadding = PaddingValues(13.dp)) {
+                    Text(
+                        text = "Report Type",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(ExportReportType.entries) { item ->
+                            FilterChip(
+                                selected = reportType == item,
+                                onClick = {
+                                    reportType = item
+                                    if (item == ExportReportType.INCOME_REPORT) typeFilter = TransactionType.INCOME
+                                    else if (item == ExportReportType.EXPENSE_REPORT) typeFilter = TransactionType.EXPENSE
+                                },
+                                label = { Text(item.shortLabel, style = MaterialTheme.typography.labelMedium) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                modifier = Modifier.testTag("export_type_${item.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Filters Card (Date Range, Type, Category, Member)
+            item(key = "filters_card") {
+                SpendlyCard(contentPadding = PaddingValues(13.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Filters",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        TextButton(
+                            onClick = {
+                                reportType = ExportReportType.ALL_TRANSACTIONS
+                                applyDatePreset(DatePreset.ALL_TIME)
+                                typeFilter = null
+                                selectedCategoryId = null
+                                selectedMemberId = null
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text("Reset", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+
+                    // Date Presets
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(DatePreset.entries) { preset ->
+                            FilterChip(
+                                selected = activePreset == preset,
+                                onClick = { applyDatePreset(preset) },
+                                label = { Text(preset.label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    // Custom Start / End Date pickers
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showStartDatePicker = true },
+                            border = BorderStroke(1.dp, spendlyColors.cardBorder),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("export_start_date_btn")
+                        ) {
+                            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = startEpochDay?.let { DateUtils.formatCompactDate(it) } ?: "Start Date",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { showEndDatePicker = true },
+                            border = BorderStroke(1.dp, spendlyColors.cardBorder),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("export_end_date_btn")
+                        ) {
+                            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = endEpochDay?.let { DateUtils.formatCompactDate(it) } ?: "End Date",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    // Transaction Type Filter (when not locked by Income/Expense report)
+                    if (reportType != ExportReportType.INCOME_REPORT && reportType != ExportReportType.EXPENSE_REPORT) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = typeFilter == null,
+                                onClick = { typeFilter = null },
+                                label = { Text("All Types", style = MaterialTheme.typography.labelSmall) }
+                            )
+                            FilterChip(
+                                selected = typeFilter == TransactionType.INCOME,
+                                onClick = { typeFilter = TransactionType.INCOME },
+                                label = { Text("Income", style = MaterialTheme.typography.labelSmall) }
+                            )
+                            FilterChip(
+                                selected = typeFilter == TransactionType.EXPENSE,
+                                onClick = { typeFilter = TransactionType.EXPENSE },
+                                label = { Text("Expense", style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    // Category & Member dropdowns
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            OutlinedButton(
+                                onClick = { showCategoryMenu = true },
+                                border = BorderStroke(1.dp, spendlyColors.cardBorder),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("export_category_filter")
+                            ) {
+                                Icon(Icons.Rounded.Category, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = selectedCategoryName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showCategoryMenu,
+                                onDismissRequest = { showCategoryMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("All Categories") },
+                                    onClick = {
+                                        selectedCategoryId = null
+                                        showCategoryMenu = false
+                                    }
+                                )
+                                state.categories.forEach { cat ->
+                                    DropdownMenuItem(
+                                        text = { Text("${cat.name} (${cat.type.name.lowercase()})") },
+                                        onClick = {
+                                            selectedCategoryId = cat.id
+                                            showCategoryMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (state.members.size > 1) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                OutlinedButton(
+                                    onClick = { showMemberMenu = true },
+                                    border = BorderStroke(1.dp, spendlyColors.cardBorder),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("export_member_filter")
+                                ) {
+                                    Icon(Icons.Rounded.Group, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = selectedMemberName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showMemberMenu,
+                                    onDismissRequest = { showMemberMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("All Members") },
+                                        onClick = {
+                                            selectedMemberId = null
+                                            showMemberMenu = false
+                                        }
+                                    )
+                                    state.members.forEach { m ->
+                                        DropdownMenuItem(
+                                            text = { Text(m.name) },
+                                            onClick = {
+                                                selectedMemberId = m.id
+                                                showMemberMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Live Preview Summary Bento Card
+            item(key = "live_preview_card") {
+                SpendlyCard(
+                    accentTint = if (previewReport.isEmpty) spendlyColors.warning else spendlyColors.primaryGreen,
+                    contentPadding = PaddingValues(13.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = previewReport.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = previewReport.dateRangeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        SpendlyGlassPill(
+                            text = "${previewReport.transactions.size} entries",
+                            tint = if (previewReport.isEmpty) spendlyColors.warning else spendlyColors.primaryGreen
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text("Income", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = MoneyFormatter.formatCompact(previewReport.totalIncomeMinor, currency),
+                                style = MaterialTheme.typography.titleSmall.merge(TabularNumberStyle),
+                                fontWeight = FontWeight.Bold,
+                                color = spendlyColors.income
+                            )
+                        }
+                        Column {
+                            Text("Expenses", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = MoneyFormatter.formatCompact(previewReport.totalExpenseMinor, currency),
+                                style = MaterialTheme.typography.titleSmall.merge(TabularNumberStyle),
+                                fontWeight = FontWeight.Bold,
+                                color = spendlyColors.expense
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Net Balance", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = MoneyFormatter.formatCompact(previewReport.netMinor, currency),
+                                style = MaterialTheme.typography.titleSmall.merge(TabularNumberStyle),
+                                fontWeight = FontWeight.Bold,
+                                color = if (previewReport.netMinor >= 0L) spendlyColors.primaryGreen else spendlyColors.expense
+                            )
+                        }
+                    }
+                    if (previewReport.isEmpty) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "No records match current filters. You can adjust filters above or still export an empty summary report.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = spendlyColors.warning
+                        )
+                    }
+                }
+            }
+
+            // 4. Primary Format Actions (Save & Share: PDF, Excel .xlsx, CSV)
+            item(key = "format_actions") {
+                SpendlyCard(contentPadding = PaddingValues(13.dp)) {
+                    Text(
+                        text = "Generate & Share",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(10.dp))
+
+                    FormatActionRow(
+                        icon = Icons.Rounded.PictureAsPdf,
+                        tint = spendlyColors.expense,
+                        title = "PDF Financial Report (.pdf)",
+                        subtitle = "Multi-page summary, category & full ledger",
+                        enabled = !isBusy,
+                        saveTag = "export_report_pdf_button",
+                        shareTag = "share_report_pdf_button",
+                        onSave = { triggerSave(ExportFormat.PDF) },
+                        onShare = { triggerShare(ExportFormat.PDF) }
+                    )
+                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.45f), modifier = Modifier.padding(vertical = 8.dp))
+                    FormatActionRow(
+                        icon = Icons.Rounded.TableChart,
+                        tint = spendlyColors.gold,
+                        title = "Excel Workbook (.xlsx)",
+                        subtitle = "Native multi-sheet workbook (Excel & Sheets)",
+                        enabled = !isBusy,
+                        saveTag = "export_excel_button",
+                        shareTag = "share_excel_button",
+                        onSave = { triggerSave(ExportFormat.XLSX) },
+                        onShare = { triggerShare(ExportFormat.XLSX) }
+                    )
+                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.45f), modifier = Modifier.padding(vertical = 8.dp))
+                    FormatActionRow(
+                        icon = Icons.Rounded.Download,
+                        tint = spendlyColors.primaryGreen,
+                        title = "CSV Spreadsheet (.csv)",
+                        subtitle = "UTF-8 BOM compatible with Excel & Calc",
+                        enabled = !isBusy,
+                        saveTag = "export_all_csv_button",
+                        shareTag = "share_csv_button",
+                        onSave = { triggerSave(ExportFormat.CSV) },
+                        onShare = { triggerShare(ExportFormat.CSV) }
+                    )
+                }
+            }
+
+            // 5. Additional CSV Exports & Import
+            item(key = "extra_csv_tools") {
+                SpendlyCard(contentPadding = PaddingValues(13.dp)) {
+                    Text(
+                        text = "Reference Data & Import",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ExportOptionRow(
+                        icon = Icons.Rounded.Category,
+                        iconTint = spendlyColors.mintGreen,
+                        title = "Export Category Summary (CSV)",
+                        subtitle = "${state.categories.size} categories with totals",
+                        actionLabel = "CSV",
+                        enabled = !isBusy,
+                        testTag = "export_categories_csv_button",
+                        onClick = {
+                            if (state.categories.isEmpty()) {
+                                onMessage("No categories to export")
+                            } else {
+                                pendingExtraCsvKind = ExtraCsvExportKind.CATEGORIES
+                                extraCsvCreateLauncher.launch("SPENDLY_Categories_$stamp.csv")
+                            }
+                        }
+                    )
+                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.45f), modifier = Modifier.padding(vertical = 6.dp))
+                    ExportOptionRow(
+                        icon = Icons.Rounded.Savings,
+                        iconTint = spendlyColors.primaryGreen,
+                        title = "Export Budgets (CSV)",
+                        subtitle = "${state.allBudgets.size} budget cap(s)",
+                        actionLabel = "CSV",
+                        enabled = !isBusy,
+                        testTag = "export_budgets_csv_button",
+                        onClick = {
+                            if (state.allBudgets.isEmpty()) {
+                                onMessage("No budgets configured yet")
+                            } else {
+                                pendingExtraCsvKind = ExtraCsvExportKind.BUDGETS
+                                extraCsvCreateLauncher.launch("SPENDLY_Budgets_$stamp.csv")
+                            }
+                        }
+                    )
+                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.45f), modifier = Modifier.padding(vertical = 6.dp))
+                    ExportOptionRow(
+                        icon = Icons.Rounded.FileUpload,
+                        iconTint = spendlyColors.gold,
+                        title = "Import Bank / UPI CSV Statement",
+                        subtitle = "Preview rows & skip duplicates safely",
+                        actionLabel = "Import",
+                        enabled = !isBusy,
+                        testTag = "export_screen_import_csv_button",
+                        onClick = { csvImportLauncher.launch(arrayOf("text/*", "application/csv", "*/*")) }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showStartDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = startEpochDay?.let {
+                LocalDate.ofEpochDay(it).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            }
+        )
+        DatePickerDialog(
+            onDismissRequest = { showStartDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { millis ->
+                            startEpochDay = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+                            activePreset = null
+                        }
+                        showStartDatePicker = false
+                    }
+                ) { Text("Select") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStartDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    if (showEndDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = endEpochDay?.let {
+                LocalDate.ofEpochDay(it).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            }
+        )
+        DatePickerDialog(
+            onDismissRequest = { showEndDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { millis ->
+                            endEpochDay = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+                            activePreset = null
+                        }
+                        showEndDatePicker = false
+                    }
+                ) { Text("Select") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEndDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+}
+
+@Composable
+private fun FormatActionRow(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    saveTag: String,
+    shareTag: String,
+    onSave: () -> Unit,
+    onShare: () -> Unit
+) {
+    val spendlyColors = LocalSpendlyColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
-
-        // Targeted Data Exports (Income, Expense, Categories, Budgets)
-        item {
-            SpendlyCard {
-                Text("Targeted CSV Exports", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(10.dp))
-
-                ExportOptionRow(
-                    icon = Icons.Rounded.ArrowDownward,
-                    iconTint = spendlyColors.income,
-                    title = "Export Income Records (CSV)",
-                    subtitle = "$incomeCount income record(s) ready to export",
-                    actionLabel = "CSV",
-                    enabled = !isBusy,
-                    testTag = "export_income_csv_button",
-                    onClick = { launchCsvExport(CsvExportKind.INCOME, incomeCount) }
-                )
-                HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 8.dp))
-                ExportOptionRow(
-                    icon = Icons.Rounded.ArrowUpward,
-                    iconTint = spendlyColors.expense,
-                    title = "Export Expense Records (CSV)",
-                    subtitle = "$expenseCount expense record(s) ready to export",
-                    actionLabel = "CSV",
-                    enabled = !isBusy,
-                    testTag = "export_expense_csv_button",
-                    onClick = { launchCsvExport(CsvExportKind.EXPENSES, expenseCount) }
-                )
-                HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 8.dp))
-                ExportOptionRow(
-                    icon = Icons.Rounded.Category,
-                    iconTint = spendlyColors.mintGreen,
-                    title = "Export Category Summary (CSV)",
-                    subtitle = "${state.categories.size} categories with transaction counts & totals",
-                    actionLabel = "CSV",
-                    enabled = !isBusy,
-                    testTag = "export_categories_csv_button",
-                    onClick = { launchCsvExport(CsvExportKind.CATEGORIES, state.categories.size) }
-                )
-                HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 8.dp))
-                ExportOptionRow(
-                    icon = Icons.Rounded.Savings,
-                    iconTint = spendlyColors.primaryGreen,
-                    title = "Export Budget Information (CSV)",
-                    subtitle = "${state.allBudgets.size} monthly & category budget record(s) with utilization %",
-                    actionLabel = "CSV",
-                    enabled = !isBusy,
-                    testTag = "export_budgets_csv_button",
-                    onClick = { launchCsvExport(CsvExportKind.BUDGETS, state.allBudgets.size) }
-                )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = onSave,
+                enabled = enabled,
+                border = BorderStroke(1.dp, spendlyColors.cardBorder),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(saveTag)
+            ) {
+                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Save to Device", style = MaterialTheme.typography.labelMedium)
+            }
+            OutlinedButton(
+                onClick = onShare,
+                enabled = enabled,
+                border = BorderStroke(1.dp, tint.copy(alpha = 0.45f)),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(shareTag)
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Share", style = MaterialTheme.typography.labelMedium)
             }
         }
-
-        // CSV Statement Import
-        item {
-            SpendlyCard {
-                ExportOptionRow(
-                    icon = Icons.Rounded.FileUpload,
-                    iconTint = spendlyColors.mintGreen,
-                    title = "Import Bank / UPI CSV Statement",
-                    subtitle = "Preview rows and skip duplicates before saving to your ledger",
-                    actionLabel = "Import",
-                    enabled = !isBusy,
-                    testTag = "export_screen_import_csv_button",
-                    onClick = { csvImportLauncher.launch(arrayOf("text/*", "application/csv", "*/*")) }
-                )
-            }
-        }
-
-        item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
@@ -705,7 +1200,7 @@ fun ManageFinancialDataScreen(
                         Text("No Remote Account to Delete", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "SPENDLY 5.0.0 does not create user accounts or store your ledger on any cloud server. Erasing all local records above (or uninstalling SPENDLY) permanently removes your financial data.",
+                            text = "SPENDLY 5.1.0 does not create user accounts or store your ledger on any cloud server. Erasing all local records above (or uninstalling SPENDLY) permanently removes your financial data.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

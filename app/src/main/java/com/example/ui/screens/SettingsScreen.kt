@@ -1,11 +1,7 @@
 package com.example.ui.screens
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,14 +11,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AdminPanelSettings
@@ -31,7 +26,7 @@ import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.CurrencyRupee
@@ -47,147 +42,151 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.data.legal.LegalDocumentType
-import com.example.data.legal.SpendlyLegalContent
-import com.example.domain.model.AiLanguage
-import com.example.domain.model.AppLanguage
-import com.example.domain.model.Category
-import com.example.domain.model.CurrencyOption
 import com.example.domain.model.FamilyMember
-import com.example.domain.model.NotificationPreferences
-import com.example.domain.model.ThemePreference
-import com.example.domain.model.TransactionType
-import com.example.domain.util.MoneyFormatter
-import com.example.ui.components.ConfirmationDialog
 import com.example.ui.components.MemberAvatar
 import com.example.ui.components.SpendlyCard
-import com.example.ui.components.SpendlyFullLogoCard
+import com.example.ui.components.SpendlyGlassPill
 import com.example.ui.components.SpendlyHeaderBrandPill
 import com.example.ui.components.SpendlySymbolBadge
 import com.example.ui.theme.LocalSpendlyColors
 import com.example.ui.viewmodel.SpendlyUiState
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlin.math.roundToInt
+
+private data class SettingsSearchEntry(
+    val title: String,
+    val categoryLabel: String,
+    val keywords: String,
+    val icon: ImageVector,
+    val onOpen: () -> Unit
+)
 
 @Composable
 fun SettingsScreen(
     state: SpendlyUiState,
-    onOpenExportData: () -> Unit = {},
-    onOpenBackupRestore: () -> Unit = {},
-    onOpenManageData: () -> Unit = {},
-    onOpenSecuritySettings: () -> Unit = {},
-    onOpenPermissionManager: () -> Unit = {},
-    onOpenPrivacyLegalHub: () -> Unit = {},
-    onOpenLegalDocument: (LegalDocumentType) -> Unit = {},
-    onOpenHelpFaq: () -> Unit = {},
-    onOpenContactSupport: () -> Unit = {},
-    onOpenReportProblem: () -> Unit = {},
-    onOpenAppUpdates: () -> Unit = {},
-    onOpenAboutSpendly: () -> Unit = {},
-    appUpdateSubtitle: String = "v${BuildConfig.VERSION_NAME} • Check official GitHub Releases",
-    onSetCurrency: (CurrencyOption) -> Unit,
-    onSetTheme: (ThemePreference) -> Unit,
-    onSetAppLanguage: (AppLanguage) -> Unit = {},
-    onSetDefaultMonthlyBudget: (Long) -> Unit,
-    onSetBudgetAlertThreshold: (Int) -> Unit,
-    onSetNotificationsEnabled: (Boolean) -> Unit,
-    onSetNotificationPreferences: (NotificationPreferences) -> Unit = {},
-    onSetAiEnabled: (Boolean) -> Unit = {},
-    onSetAiConsentGranted: (Boolean) -> Unit = {},
-    onSetAiLanguage: (AiLanguage) -> Unit = {},
-    onClearAiCache: () -> Unit = {},
-    onOpenAiAssistant: () -> Unit = {},
-    onOpenAutoTrack: () -> Unit = {},
+    appUpdateSubtitle: String = "v${BuildConfig.VERSION_NAME}",
+    onOpenCategory: (SettingsCategory) -> Unit,
+    onOpenExportData: () -> Unit,
+    onOpenBackupRestore: () -> Unit,
+    onOpenManageData: () -> Unit,
+    onOpenSecuritySettings: () -> Unit,
+    onOpenPermissionManager: () -> Unit,
+    onOpenPrivacyLegalHub: () -> Unit,
+    onOpenLegalDocument: (LegalDocumentType) -> Unit,
+    onOpenHelpFaq: () -> Unit,
+    onOpenContactSupport: () -> Unit,
+    onOpenReportProblem: () -> Unit,
+    onOpenAppUpdates: () -> Unit,
+    onOpenAboutSpendly: () -> Unit,
+    onOpenAutoTrack: () -> Unit,
+    onOpenAiAssistant: () -> Unit,
     onAddMember: (String, String, Long) -> Unit,
     onUpdateMember: (FamilyMember) -> Unit,
     onDeleteMember: (FamilyMember) -> Unit,
-    onAddCategory: (String, TransactionType, String, Long) -> Unit,
-    onDeleteCategory: (Category) -> Unit,
-    onSetPin: (String) -> Unit,
-    onDisablePin: () -> Unit,
-    onSetBiometricEnabled: (Boolean) -> Unit,
-    onSetAutoLockOnBackground: (Boolean) -> Unit = {},
-    onLockNow: () -> Unit,
-    onMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val settings = state.settings
     val spendlyColors = LocalSpendlyColors.current
     val primaryMember = state.members.firstOrNull { it.isDefault } ?: state.members.firstOrNull()
-
-    var showCurrencyDialog by remember { mutableStateOf(false) }
-    var showThemeDialog by remember { mutableStateOf(false) }
-    var showAppLanguageDialog by remember { mutableStateOf(false) }
-    var showNotificationPrefsDialog by remember { mutableStateOf(false) }
-    var showAiLanguageDialog by remember { mutableStateOf(false) }
-    var showBudgetSettingDialog by remember { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var showFamilyDialog by remember { mutableStateOf(false) }
-    var showCategoriesDialog by remember { mutableStateOf(false) }
-    var showSetPinDialog by remember { mutableStateOf(false) }
-    var showDisablePinConfirm by remember { mutableStateOf(false) }
 
-    val notificationPermLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        onSetNotificationsEnabled(granted)
-        if (!granted) {
-            onMessage("Notification permission denied. In-app budget alerts remain active.")
+    val categorySummaries = remember(state, appUpdateSubtitle) {
+        mapOf(
+            SettingsCategory.PREFERENCES to "${settings.currency.code} (${settings.currency.symbol}) • ${settings.theme.label} • ${settings.appLanguage.label}",
+            SettingsCategory.FINANCE_HOUSEHOLD to "${state.members.size} member(s) • ${state.categories.size} categories • Budgets",
+            SettingsCategory.NOTIFICATIONS_AUTOMATION to "Alerts ${if (settings.notificationsEnabled) "ON" else "OFF"} • AI ${if (settings.aiEnabled) "ON" else "OFF"}",
+            SettingsCategory.SECURITY_PERMISSIONS to if (settings.pinLockEnabled) "6-Digit PIN Active • Fingerprint & Permissions" else "App Lock OFF • PIN, Fingerprint & Permissions",
+            SettingsCategory.DATA_MANAGEMENT to "PDF / Excel / CSV Export • Backup & Restore",
+            SettingsCategory.PRIVACY_LEGAL to "Consent Hub • Privacy Policy, Terms & Licences",
+            SettingsCategory.SUPPORT_ABOUT to "v${BuildConfig.VERSION_NAME} • FAQ, Support & Updates"
+        )
+    }
+
+    val categoryAccent: (SettingsCategory) -> Color = { cat ->
+        when (cat) {
+            SettingsCategory.PREFERENCES -> spendlyColors.primaryGreen
+            SettingsCategory.FINANCE_HOUSEHOLD -> spendlyColors.mintGreen
+            SettingsCategory.NOTIFICATIONS_AUTOMATION -> spendlyColors.gold
+            SettingsCategory.SECURITY_PERMISSIONS -> spendlyColors.primaryGreen
+            SettingsCategory.DATA_MANAGEMENT -> spendlyColors.gold
+            SettingsCategory.PRIVACY_LEGAL -> spendlyColors.primaryGreen
+            SettingsCategory.SUPPORT_ABOUT -> spendlyColors.mintGreen
         }
     }
 
-    val backupStatusSubtitle = remember(settings.lastBackupAtMillis, settings.lastBackupStatus) {
-        if (settings.lastBackupAtMillis > 0L) {
-            val fmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
-            val statusSuffix = if (settings.lastBackupStatus.isNotBlank()) " • ${settings.lastBackupStatus}" else ""
-            "Last backup: ${fmt.format(Date(settings.lastBackupAtMillis))}$statusSuffix"
-        } else {
-            "Encrypted .spendly backups, snapshots & safe-merge restore"
-        }
+    val searchIndex = remember(onOpenCategory, onOpenExportData, onOpenBackupRestore, onOpenManageData, onOpenSecuritySettings, onOpenPermissionManager, onOpenPrivacyLegalHub, onOpenLegalDocument, onOpenHelpFaq, onOpenContactSupport, onOpenReportProblem, onOpenAppUpdates, onOpenAboutSpendly, onOpenAutoTrack, onOpenAiAssistant) {
+        listOf(
+            SettingsSearchEntry("Currency", "Preferences", "inr usd eur gbp money symbol", Icons.Rounded.CurrencyRupee) { onOpenCategory(SettingsCategory.PREFERENCES) },
+            SettingsSearchEntry("App Language", "Preferences", "english hindi bengali translate locale", Icons.Rounded.Translate) { onOpenCategory(SettingsCategory.PREFERENCES) },
+            SettingsSearchEntry("Appearance & Theme", "Preferences", "dark light system mode glass theme", Icons.Rounded.Palette) { onOpenCategory(SettingsCategory.PREFERENCES) },
+            SettingsSearchEntry("Family Members", "Finance & Household", "household profiles people member", Icons.Rounded.Group) { onOpenCategory(SettingsCategory.FINANCE_HOUSEHOLD) },
+            SettingsSearchEntry("Categories", "Finance & Household", "expense income custom tags", Icons.Rounded.Category) { onOpenCategory(SettingsCategory.FINANCE_HOUSEHOLD) },
+            SettingsSearchEntry("Default Monthly Budget", "Finance & Household", "cap limit threshold spending", Icons.Rounded.Savings) { onOpenCategory(SettingsCategory.FINANCE_HOUSEHOLD) },
+            SettingsSearchEntry("Alert Categories", "Finance & Household", "budget emi bill reminders low balance", Icons.Rounded.NotificationsActive) { onOpenCategory(SettingsCategory.FINANCE_HOUSEHOLD) },
+            SettingsSearchEntry("Notifications", "Notifications & Automation", "alerts push notifications", Icons.Rounded.NotificationsActive) { onOpenCategory(SettingsCategory.NOTIFICATIONS_AUTOMATION) },
+            SettingsSearchEntry("Automatic Expense Tracking", "Notifications & Automation", "sms payment listener auto track inbox", Icons.Rounded.NotificationsActive, onOpenAutoTrack),
+            SettingsSearchEntry("Spendly AI Assistant", "Notifications & Automation", "ai chat insights coach consent language", Icons.Rounded.AutoAwesome) { onOpenCategory(SettingsCategory.NOTIFICATIONS_AUTOMATION) },
+            SettingsSearchEntry("Open Spendly AI Hub", "Notifications & Automation", "gemini coach chat", Icons.Rounded.AutoAwesome, onOpenAiAssistant),
+            SettingsSearchEntry("Security Center", "Security & Permissions", "audit keystore lock timeout", Icons.Rounded.Security, onOpenSecuritySettings),
+            SettingsSearchEntry("App Lock (6-Digit PIN)", "Security & Permissions", "pin password lock security", Icons.Rounded.Lock) { onOpenCategory(SettingsCategory.SECURITY_PERMISSIONS) },
+            SettingsSearchEntry("Fingerprint Authentication", "Security & Permissions", "biometric fingerprint unlock", Icons.Rounded.Fingerprint) { onOpenCategory(SettingsCategory.SECURITY_PERMISSIONS) },
+            SettingsSearchEntry("Permission Manager", "Security & Permissions", "android permissions camera notification", Icons.Rounded.AdminPanelSettings, onOpenPermissionManager),
+            SettingsSearchEntry("Export Data & Reports", "Data Management", "pdf excel xlsx csv download share report", Icons.Rounded.Download, onOpenExportData),
+            SettingsSearchEntry("Backup & Restore", "Data Management", "encrypted aes backup restore snapshot spendly", Icons.Rounded.Backup, onOpenBackupRestore),
+            SettingsSearchEntry("Manage Financial Data", "Data Management", "delete clear cache reset erase", Icons.Rounded.DeleteSweep, onOpenManageData),
+            SettingsSearchEntry("Privacy Controls & Consent Hub", "Privacy & Legal", "consent dpdp privacy withdraw", Icons.Rounded.PrivacyTip, onOpenPrivacyLegalHub),
+            SettingsSearchEntry("Privacy Policy", "Privacy & Legal", "policy data protection dpdp", Icons.Rounded.Policy) { onOpenLegalDocument(LegalDocumentType.PRIVACY_POLICY) },
+            SettingsSearchEntry("Terms & Conditions", "Privacy & Legal", "terms legal agreement", Icons.Rounded.Gavel) { onOpenLegalDocument(LegalDocumentType.TERMS_CONDITIONS) },
+            SettingsSearchEntry("Financial Disclaimer", "Privacy & Legal", "advice tax investment disclaimer", Icons.Rounded.WarningAmber) { onOpenLegalDocument(LegalDocumentType.FINANCIAL_DISCLAIMER) },
+            SettingsSearchEntry("Data Collection & Usage", "Privacy & Legal", "storage local offline matrix", Icons.Rounded.Storage) { onOpenLegalDocument(LegalDocumentType.DATA_COLLECTION_USAGE) },
+            SettingsSearchEntry("Third-Party Services", "Privacy & Legal", "firebase github disclosure", Icons.Rounded.CloudOff) { onOpenLegalDocument(LegalDocumentType.THIRD_PARTY_SERVICES) },
+            SettingsSearchEntry("Open-Source Licences", "Privacy & Legal", "licenses apache mit libraries", Icons.Rounded.Code) { onOpenLegalDocument(LegalDocumentType.OPEN_SOURCE_LICENCES) },
+            SettingsSearchEntry("Help & FAQ", "Support & About", "help questions answers guide", Icons.AutoMirrored.Rounded.HelpOutline, onOpenHelpFaq),
+            SettingsSearchEntry("Contact Support", "Support & About", "support email feedback", Icons.Rounded.SupportAgent, onOpenContactSupport),
+            SettingsSearchEntry("Report a Problem", "Support & About", "bug report issue diagnostics", Icons.Rounded.BugReport, onOpenReportProblem),
+            SettingsSearchEntry("App Updates", "Support & About", "version release github update", Icons.Rounded.SystemUpdate, onOpenAppUpdates),
+            SettingsSearchEntry("About SPENDLY", "Support & About", "version build info credits", Icons.Rounded.Info, onOpenAboutSpendly)
+        )
     }
 
-    val policyStatusLabel = if (settings.privacyPolicyAcceptedVersion == SpendlyLegalContent.POLICY_VERSION) {
-        "Policy v${settings.privacyPolicyAcceptedVersion} acknowledged • Manage optional consents"
-    } else {
-        "Review Privacy Policy v${SpendlyLegalContent.POLICY_VERSION} & manage optional consents"
+    val trimmedQuery = searchQuery.trim().lowercase()
+    val filteredEntries = remember(trimmedQuery, searchIndex) {
+        if (trimmedQuery.isEmpty()) emptyList()
+        else searchIndex.filter {
+            it.title.lowercase().contains(trimmedQuery) ||
+                it.categoryLabel.lowercase().contains(trimmedQuery) ||
+                it.keywords.contains(trimmedQuery)
+        }
     }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -196,35 +195,30 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .widthIn(max = 760.dp)
                 .testTag("settings_screen"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Profile & Settings",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        SpendlyHeaderBrandPill(symbolSize = 22.dp, wordmarkHeight = 12.dp)
-                    }
+            // Minimal Header
+            item(key = "settings_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = "Personal preferences, security, data control, privacy & legal center",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "Settings",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
                     )
+                    SpendlyHeaderBrandPill(symbolSize = 20.dp, wordmarkHeight = 11.dp)
                 }
             }
 
-            // Local Household Profile Header Card
-            item {
+            // Compact Profile Card
+            item(key = "profile_card") {
                 SpendlyCard(
                     onClick = { showFamilyDialog = true },
+                    contentPadding = PaddingValues(12.dp),
                     modifier = Modifier.testTag("settings_profile_header_card")
                 ) {
                     Row(
@@ -232,717 +226,161 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (primaryMember != null) {
-                            MemberAvatar(member = primaryMember, size = 54.dp)
+                            MemberAvatar(member = primaryMember, size = 46.dp)
                         } else {
-                            SpendlySymbolBadge(
-                                containerSize = 54.dp,
-                                symbolPadding = 9.dp,
-                                cornerRadius = 16.dp
-                            )
+                            SpendlySymbolBadge(containerSize = 46.dp, symbolPadding = 8.dp, cornerRadius = 14.dp)
                         }
-                        Spacer(Modifier.width(14.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = primaryMember?.name ?: "Spendly User",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${primaryMember?.relationship ?: "Primary"} • ${state.members.size} profile(s) • ${state.allTransactions.size} entries",
+                                text = "${state.members.size} profile(s) • ${state.allTransactions.size} entries",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Spacer(Modifier.height(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = spendlyColors.secondarySurface,
-                                border = BorderStroke(1.dp, spendlyColors.cardBorder)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    SpendlySymbolBadge(
-                                        containerSize = 18.dp,
-                                        showContainer = false
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = "Private On-Device Vault • v${BuildConfig.VERSION_NAME}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = spendlyColors.mintGreen
-                                    )
-                                }
-                            }
                         }
+                        SpendlyGlassPill(
+                            text = "v${BuildConfig.VERSION_NAME}",
+                            tint = spendlyColors.primaryGreen,
+                            onClick = onOpenAboutSpendly
+                        )
+                        Spacer(Modifier.width(6.dp))
                         OutlinedButton(
                             onClick = { showFamilyDialog = true },
                             border = BorderStroke(1.dp, spendlyColors.cardBorder),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
-                            Text("Manage")
+                            Text("Edit", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
             }
 
-            // ═══════════════════════════════════════════════════════
-            // 1. APP SETTINGS (General, Notifications, Appearance)
-            // ═══════════════════════════════════════════════════════
-            item {
-                SettingsSectionCard(title = "APP SETTINGS") {
-                    SettingsActionRow(
-                        icon = Icons.Rounded.CurrencyRupee,
-                        title = "Currency",
-                        subtitle = settings.currency.label,
-                        onClick = { showCurrencyDialog = true },
-                        testTag = "setting_currency"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Translate,
-                        title = "App Language",
-                        subtitle = settings.appLanguage.label,
-                        onClick = { showAppLanguageDialog = true },
-                        testTag = "setting_app_language"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Palette,
-                        title = "Appearance & Theme",
-                        subtitle = settings.theme.label,
-                        onClick = { showThemeDialog = true },
-                        testTag = "setting_theme"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Group,
-                        title = "Family Members",
-                        subtitle = "${state.members.size} household profile(s) configured locally",
-                        onClick = { showFamilyDialog = true },
-                        testTag = "setting_family_members"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Category,
-                        title = "Categories",
-                        subtitle = "${state.categories.size} expense & income categories",
-                        onClick = { showCategoriesDialog = true },
-                        testTag = "setting_categories"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Savings,
-                        title = "Default Monthly Budget",
-                        subtitle = if (settings.defaultMonthlyBudgetMinor > 0L) {
-                            "${MoneyFormatter.format(settings.defaultMonthlyBudgetMinor, settings.currency)} • Alert at ${settings.budgetAlertThresholdPercent}%"
-                        } else {
-                            "Not set • Alert at ${settings.budgetAlertThresholdPercent}%"
-                        },
-                        onClick = { showBudgetSettingDialog = true },
-                        testTag = "setting_default_budget"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+            // Live Settings Search Bar
+            item(key = "settings_search") {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search settings, export, PIN, theme...", style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = {
                         Icon(
-                            imageVector = Icons.Rounded.NotificationsActive,
-                            contentDescription = null,
-                            tint = spendlyColors.primaryGreen
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search settings",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Notifications", style = MaterialTheme.typography.titleSmall)
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = spendlyColors.glassSurface,
+                        unfocusedContainerColor = spendlyColors.glassSurface,
+                        focusedBorderColor = spendlyColors.primaryGreen,
+                        unfocusedBorderColor = spendlyColors.cardBorder
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_search_input")
+                )
+            }
+
+            if (trimmedQuery.isNotEmpty()) {
+                if (filteredEntries.isEmpty()) {
+                    item(key = "search_empty") {
+                        SpendlyCard(contentPadding = PaddingValues(16.dp)) {
                             Text(
-                                text = "Budget alerts, EMI & bill reminders",
-                                style = MaterialTheme.typography.bodySmall,
+                                text = "No matching settings for \"$searchQuery\"",
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
-                            checked = settings.notificationsEnabled,
-                            onCheckedChange = { enabled ->
-                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    val granted = ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.POST_NOTIFICATIONS
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (!granted) {
-                                        notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        return@Switch
-                                    }
+                    }
+                } else {
+                    item(key = "search_results_card") {
+                        SpendlyCard(contentPadding = PaddingValues(vertical = 4.dp)) {
+                            filteredEntries.forEachIndexed { idx, entry ->
+                                CompactSettingRow(
+                                    icon = entry.icon,
+                                    title = entry.title,
+                                    subtitle = entry.categoryLabel,
+                                    onClick = entry.onOpen
+                                )
+                                if (idx < filteredEntries.lastIndex) {
+                                    SettingDivider()
                                 }
-                                onSetNotificationsEnabled(enabled)
-                            },
-                            modifier = Modifier.testTag("setting_notifications_switch")
-                        )
-                    }
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.NotificationsActive,
-                        title = "Alert Categories (8 Controls)",
-                        subtitle = "Budget 50/80/100%, EMI, Subscriptions, Bills, Low Balance & Insights",
-                        onClick = { showNotificationPrefsDialog = true },
-                        testTag = "setting_notification_prefs"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.NotificationsActive,
-                        title = "Automatic Expense Tracking",
-                        subtitle = if (settings.autoTrackingEnabled) {
-                            "Active • ${state.pendingAutoTransactions.size} pending review"
-                        } else {
-                            "Optional payment notification listener & manual paste parser"
-                        },
-                        onClick = onOpenAutoTrack,
-                        testTag = "setting_auto_track"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = spendlyColors.mintGreen
-                        )
-                        Spacer(Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Spendly AI Assistant", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                text = if (settings.aiEnabled) {
-                                    "Optional AI chat, insights & smart entry active"
-                                } else {
-                                    "Paused — all offline finance features continue working"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            }
                         }
-                        Switch(
-                            checked = settings.aiEnabled,
-                            onCheckedChange = onSetAiEnabled,
-                            modifier = Modifier.testTag("setting_ai_enabled_switch")
-                        )
                     }
-                    if (settings.aiEnabled) {
-                        HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
+                }
+            } else {
+                // Compact 7-Category Bento Navigation List
+                items(SettingsCategory.entries, key = { it.name }) { category ->
+                    val accent = categoryAccent(category)
+                    SpendlyCard(
+                        onClick = { onOpenCategory(category) },
+                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 12.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.testTag(category.testTag)
+                    ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(accent.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = category.icon,
+                                    contentDescription = category.title,
+                                    tint = accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = category.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = categorySummaries[category] ?: category.shortSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(6.dp))
                             Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = spendlyColors.primaryGreen
-                            )
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("AI Financial Summary Consent", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    text = "Send summarized totals & categories only (never PINs or passwords)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = settings.aiConsentGranted,
-                                onCheckedChange = onSetAiConsentGranted,
-                                modifier = Modifier.testTag("setting_ai_consent_switch")
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = "Open ${category.title}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
-                        HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                        SettingsActionRow(
-                            icon = Icons.Rounded.Translate,
-                            title = "AI Response Language",
-                            subtitle = settings.aiLanguage.label,
-                            onClick = { showAiLanguageDialog = true },
-                            testTag = "setting_ai_language"
-                        )
-                        HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                        SettingsActionRow(
-                            icon = Icons.Rounded.AutoAwesome,
-                            title = "Open Spendly AI Hub",
-                            subtitle = "Chat, Insights, Budget Plan & Savings Coach",
-                            onClick = onOpenAiAssistant,
-                            testTag = "setting_open_ai_hub"
-                        )
-                        HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                        SettingsActionRow(
-                            icon = Icons.Rounded.CleaningServices,
-                            title = "Clear AI Session & Cache",
-                            subtitle = "Erase in-memory AI chat messages and cached summaries",
-                            onClick = {
-                                onClearAiCache()
-                                onMessage("AI session history cleared")
-                            },
-                            testTag = "setting_clear_ai_cache"
-                        )
                     }
-                }
-            }
-
-            // ═══════════════════════════════════════════════════════
-            // 2. SECURITY (Security Center, App Lock, Permission Manager)
-            // ═══════════════════════════════════════════════════════
-            item {
-                SettingsSectionCard(title = "SECURITY") {
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Security,
-                        title = "Security Center",
-                        subtitle = if (settings.pinLockEnabled) {
-                            "Protected • 6-Digit PIN active • Auto-lock ${if (settings.autoLockOnBackground) settings.autoLockTimeout.label else "OFF"}"
-                        } else {
-                            "App Lock OFF (default) • Configure 6-digit PIN, Fingerprint-only & audit"
-                        },
-                        onClick = onOpenSecuritySettings,
-                        testTag = "setting_security_center"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenSecuritySettings() }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = spendlyColors.primaryGreen)
-                        Spacer(Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("App Lock (6-Digit PIN)", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                text = if (settings.pinLockEnabled) {
-                                    "Active • PBKDF2-HMAC-SHA256 (120k) + Android Keystore"
-                                } else {
-                                    "OFF by default — tap to enable optional app lock"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = settings.pinLockEnabled,
-                            onCheckedChange = { enable ->
-                                if (enable) showSetPinDialog = true else showDisablePinConfirm = true
-                            },
-                            modifier = Modifier.testTag("setting_pin_lock_switch")
-                        )
-                    }
-
-                    if (settings.pinLockEnabled) {
-                        HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = spendlyColors.primaryGreen)
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Fingerprint Unlock (Fingerprint-Only)", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    text = "Hardware fingerprint sensor only (Face Unlock disabled)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = settings.biometricEnabled,
-                                onCheckedChange = onSetBiometricEnabled,
-                                modifier = Modifier.testTag("setting_fingerprint_switch")
-                            )
-                        }
-                        HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = spendlyColors.goldAccent)
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Auto-Lock on Background", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    text = "Timeout: ${settings.autoLockTimeout.label}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = settings.autoLockOnBackground,
-                                onCheckedChange = onSetAutoLockOnBackground,
-                                modifier = Modifier.testTag("setting_autolock_switch")
-                            )
-                        }
-                        HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                        SettingsActionRow(
-                            icon = Icons.Rounded.Shield,
-                            title = "Lock Spendly Now",
-                            subtitle = "Immediately return to 6-Digit PIN / Fingerprint lock screen",
-                            onClick = onLockNow,
-                            testTag = "setting_lock_now"
-                        )
-                    }
-
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.AdminPanelSettings,
-                        title = "Permission Manager",
-                        subtitle = "Live Android status, why needed, Optional vs Required & OS settings",
-                        onClick = onOpenPermissionManager,
-                        testTag = "setting_permission_manager"
-                    )
-                }
-            }
-
-            // ═══════════════════════════════════════════════════════
-            // 3. DATA MANAGEMENT (Export, Backup & Restore, Manage Data)
-            // ═══════════════════════════════════════════════════════
-            item {
-                SettingsSectionCard(title = "DATA MANAGEMENT") {
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Download,
-                        title = "Export Data",
-                        subtitle = "CSV (All, Income, Expenses, Categories, Budgets), PDF, Excel & CSV Import",
-                        onClick = onOpenExportData,
-                        testTag = "setting_export_data"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Backup,
-                        title = "Backup & Restore",
-                        subtitle = backupStatusSubtitle,
-                        onClick = onOpenBackupRestore,
-                        testTag = "setting_backup_center"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.DeleteSweep,
-                        title = "Manage Financial Data",
-                        subtitle = "Clear temporary cache, delete selected entries or reset all device data",
-                        onClick = onOpenManageData,
-                        testTag = "setting_manage_data"
-                    )
-                }
-            }
-
-            // ═══════════════════════════════════════════════════════
-            // 4. PRIVACY & LEGAL (Controls Hub + 6 Dedicated Legal Pages)
-            // ═══════════════════════════════════════════════════════
-            item {
-                SettingsSectionCard(title = "PRIVACY & LEGAL") {
-                    SettingsActionRow(
-                        icon = Icons.Rounded.PrivacyTip,
-                        title = "Privacy Controls & Consent Hub",
-                        subtitle = policyStatusLabel,
-                        onClick = onOpenPrivacyLegalHub,
-                        testTag = "setting_privacy_legal_hub"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Policy,
-                        title = "Privacy Policy",
-                        subtitle = "Version ${SpendlyLegalContent.POLICY_VERSION} • Updated ${SpendlyLegalContent.LAST_UPDATED_DISPLAY} • DPDP Act 2023",
-                        onClick = { onOpenLegalDocument(LegalDocumentType.PRIVACY_POLICY) },
-                        testTag = "setting_privacy_policy"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Gavel,
-                        title = "Terms & Conditions",
-                        subtitle = "Usage terms, responsibilities, IP, updates & limitation of liability",
-                        onClick = { onOpenLegalDocument(LegalDocumentType.TERMS_CONDITIONS) },
-                        testTag = "setting_terms_conditions"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.WarningAmber,
-                        title = "Financial Disclaimer",
-                        subtitle = "Personal tracking tool only — not financial, tax, or investment advice",
-                        onClick = { onOpenLegalDocument(LegalDocumentType.FINANCIAL_DISCLAIMER) },
-                        testTag = "setting_financial_disclaimer"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Storage,
-                        title = "Data Collection & Usage",
-                        subtitle = "Complete matrix of on-device data vs optional external requests",
-                        onClick = { onOpenLegalDocument(LegalDocumentType.DATA_COLLECTION_USAGE) },
-                        testTag = "setting_data_collection_usage"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.CloudOff,
-                        title = "Third-Party Services",
-                        subtitle = "Firebase AI Logic (opt-in), App Check & GitHub Releases (manual)",
-                        onClick = { onOpenLegalDocument(LegalDocumentType.THIRD_PARTY_SERVICES) },
-                        testTag = "setting_third_party_services"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Code,
-                        title = "Open-Source Licences",
-                        subtitle = "${SpendlyLegalContent.openSourceLibraries.size} verified libraries used in SPENDLY",
-                        onClick = { onOpenLegalDocument(LegalDocumentType.OPEN_SOURCE_LICENCES) },
-                        testTag = "setting_open_source_licences"
-                    )
-                }
-            }
-
-            // ═══════════════════════════════════════════════════════
-            // 5. SUPPORT (Help & FAQ, Contact, Report, Updates, About)
-            // ═══════════════════════════════════════════════════════
-            item {
-                SettingsSectionCard(title = "SUPPORT") {
-                    SpendlyFullLogoCard(
-                        horizontalPadding = 16.dp,
-                        verticalPadding = 14.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.AutoMirrored.Rounded.HelpOutline,
-                        title = "Help & FAQ",
-                        subtitle = "Offline storage, backups, PIN recovery, DPDP rights & AI privacy",
-                        onClick = onOpenHelpFaq,
-                        testTag = "setting_help_faq"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.SupportAgent,
-                        title = "Contact Support",
-                        subtitle = "Send support questions, feedback, or privacy queries",
-                        onClick = onOpenContactSupport,
-                        testTag = "setting_contact_support"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.BugReport,
-                        title = "Report a Problem",
-                        subtitle = "Prepare a bug report with privacy-safe app diagnostics",
-                        onClick = onOpenReportProblem,
-                        testTag = "setting_report_problem"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.SystemUpdate,
-                        title = "App Updates",
-                        subtitle = appUpdateSubtitle,
-                        onClick = onOpenAppUpdates,
-                        testTag = "setting_app_updates"
-                    )
-                    HorizontalDivider(color = spendlyColors.cardBorder.copy(alpha = 0.6f))
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Info,
-                        title = "About SPENDLY",
-                        subtitle = "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • Release info & legal links",
-                        onClick = onOpenAboutSpendly,
-                        testTag = "setting_about_spendly"
-                    )
                 }
             }
         }
-    }
-
-    if (showCurrencyDialog) {
-        AlertDialog(
-            onDismissRequest = { showCurrencyDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Select Currency") },
-            text = {
-                Column {
-                    CurrencyOption.entries.forEach { opt ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onSetCurrency(opt)
-                                    showCurrencyDialog = false
-                                }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = opt == settings.currency, onClick = {
-                                onSetCurrency(opt)
-                                showCurrencyDialog = false
-                            })
-                            Spacer(Modifier.width(8.dp))
-                            Text(opt.label)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showCurrencyDialog = false }) { Text("Close") } }
-        )
-    }
-
-    if (showThemeDialog) {
-        AlertDialog(
-            onDismissRequest = { showThemeDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Appearance & Theme") },
-            text = {
-                Column {
-                    ThemePreference.entries.forEach { pref ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onSetTheme(pref)
-                                    showThemeDialog = false
-                                }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = pref == settings.theme, onClick = {
-                                onSetTheme(pref)
-                                showThemeDialog = false
-                            })
-                            Spacer(Modifier.width(8.dp))
-                            Text(pref.label)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showThemeDialog = false }) { Text("Close") } }
-        )
-    }
-
-    if (showAppLanguageDialog) {
-        AlertDialog(
-            onDismissRequest = { showAppLanguageDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("App Language") },
-            text = {
-                Column {
-                    AppLanguage.entries.forEach { lang ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onSetAppLanguage(lang)
-                                    showAppLanguageDialog = false
-                                }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = lang == settings.appLanguage, onClick = {
-                                onSetAppLanguage(lang)
-                                showAppLanguageDialog = false
-                            })
-                            Spacer(Modifier.width(8.dp))
-                            Text(lang.label)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showAppLanguageDialog = false }) { Text("Close") } }
-        )
-    }
-
-    if (showNotificationPrefsDialog) {
-        NotificationPreferencesDialog(
-            prefs = settings.notificationPreferences,
-            onSave = { updated ->
-                onSetNotificationPreferences(updated)
-                showNotificationPrefsDialog = false
-            },
-            onDismiss = { showNotificationPrefsDialog = false }
-        )
-    }
-
-    if (showAiLanguageDialog) {
-        AlertDialog(
-            onDismissRequest = { showAiLanguageDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Spendly AI Language") },
-            text = {
-                Column {
-                    AiLanguage.entries.forEach { lang ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onSetAiLanguage(lang)
-                                    showAiLanguageDialog = false
-                                }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = lang == settings.aiLanguage, onClick = {
-                                onSetAiLanguage(lang)
-                                showAiLanguageDialog = false
-                            })
-                            Spacer(Modifier.width(8.dp))
-                            Text(lang.label)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showAiLanguageDialog = false }) { Text("Close") } }
-        )
-    }
-
-    if (showBudgetSettingDialog) {
-        var budgetText by remember {
-            mutableStateOf(
-                if (settings.defaultMonthlyBudgetMinor > 0L) {
-                    MoneyFormatter.formatEditableAmount(settings.defaultMonthlyBudgetMinor)
-                } else ""
-            )
-        }
-        var threshold by remember { mutableIntStateOf(settings.budgetAlertThresholdPercent) }
-        AlertDialog(
-            onDismissRequest = { showBudgetSettingDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Default Monthly Budget") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = budgetText,
-                        onValueChange = { s ->
-                            val clean = s.filter { it.isDigit() || it == '.' }
-                            if (clean.count { it == '.' } <= 1) budgetText = clean
-                        },
-                        label = { Text("Default Cap (${settings.currency.symbol})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
-                    )
-                    Text("Alert Threshold: $threshold%", style = MaterialTheme.typography.labelMedium)
-                    Slider(
-                        value = threshold.toFloat(),
-                        onValueChange = { threshold = it.roundToInt() },
-                        valueRange = 60f..95f
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val minor = if (budgetText.isBlank()) 0L else (MoneyFormatter.parseToMinorUnits(budgetText) ?: 0L)
-                        onSetDefaultMonthlyBudget(minor)
-                        onSetBudgetAlertThreshold(threshold)
-                        showBudgetSettingDialog = false
-                    }
-                ) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBudgetSettingDialog = false }) { Text("Cancel") }
-            }
-        )
     }
 
     if (showFamilyDialog) {
@@ -952,101 +390,6 @@ fun SettingsScreen(
             onUpdateMember = onUpdateMember,
             onDeleteMember = onDeleteMember,
             onDismiss = { showFamilyDialog = false }
-        )
-    }
-
-    if (showCategoriesDialog) {
-        CategoriesManagerDialog(
-            categories = state.categories,
-            onAddCategory = onAddCategory,
-            onDeleteCategory = onDeleteCategory,
-            onDismiss = { showCategoriesDialog = false }
-        )
-    }
-
-    if (showSetPinDialog) {
-        SetPinDialog(
-            onSavePin = { pin ->
-                onSetPin(pin)
-                showSetPinDialog = false
-            },
-            onDismiss = { showSetPinDialog = false }
-        )
-    }
-
-    if (showDisablePinConfirm) {
-        ConfirmationDialog(
-            title = "Disable App PIN?",
-            message = "Anyone with access to this phone will be able to open Spendly without a PIN.",
-            confirmLabel = "Disable PIN",
-            onConfirm = {
-                onDisablePin()
-                showDisablePinConfirm = false
-            },
-            onDismiss = { showDisablePinConfirm = false }
-        )
-    }
-}
-
-@Composable
-private fun SettingsSectionCard(
-    title: String,
-    content: @Composable () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
-        SpendlyCard(contentPadding = PaddingValues(vertical = 4.dp)) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun SettingsActionRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    isDestructive: Boolean = false,
-    onClick: () -> Unit,
-    testTag: String? = null
-) {
-    val spendlyColors = LocalSpendlyColors.current
-    val tint = if (isDestructive) spendlyColors.expense else spendlyColors.primaryGreen
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(imageVector = icon, contentDescription = null, tint = tint)
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (isDestructive) spendlyColors.expense else MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Icon(
-            imageVector = Icons.Rounded.ChevronRight,
-            contentDescription = title,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
         )
     }
 }

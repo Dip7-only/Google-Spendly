@@ -1,6 +1,6 @@
 {
   "name": "SPENDLY",
-  "description": "SPENDLY 5.0.0 — Local-first personal and family finance manager with Privacy & Legal Center, Data Management Center, PIN & Fingerprint Security Center, and optional Spendly AI.",
+  "description": "SPENDLY 5.1.0 — Bento Grid & Liquid Glass personal and family finance manager with floating pill navigation, compact 7-category Settings, fixed PDF/XLSX/CSV Report Export Engine, Privacy & Legal Center, and optional Spendly AI.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
